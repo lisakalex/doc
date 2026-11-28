@@ -22,3 +22,30 @@ td.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;w
 .cache .miss span{color:var(--ink);}
 .cache .total{font-family:"IBM Plex Mono",monospace;font-size:.8rem;font-weight:600;color:var(--ink);padding-top:.2rem;}
 @media (max-width:34rem){ .cache{grid-template-columns:1fr;} }
+
+/* multi-stage: the build stage's layers, one jar copied across, the runtime stage that becomes the image */
+.ms{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.7rem;align-items:center;max-width:50rem;
+  font-family:"IBM Plex Mono",monospace;}
+.ms .stage{display:flex;flex-direction:column;gap:.3rem;border-radius:7px;padding:.6rem;}
+.ms .s1{border:1px dashed var(--rule-strong);background:var(--surface-2);}
+.ms .s2{border:1.5px solid var(--good-rule);background:var(--good-soft);}
+.ms .name{font-size:.64rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);}
+.ms .s2 .name{color:var(--good);}
+.ms .from{font-size:.72rem;font-weight:600;color:var(--ink);}
+.ms .ly{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.34rem .55rem;
+  display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;font-size:.67rem;color:var(--ink);}
+.ms .ly span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.ms .ly.meta{background:transparent;border-style:dotted;color:var(--muted);}
+.ms .ly.jar{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+.ms .ly.jar span{color:var(--accent-ink);}
+.ms .ly.base{background:var(--surface-2);}
+.ms .fate{font-size:.65rem;line-height:1.4;color:var(--ink-2);padding-top:.15rem;}
+.ms .arrow{display:flex;flex-direction:column;align-items:center;gap:.2rem;font-size:.64rem;color:var(--accent-ink);
+  text-align:center;max-width:7.5rem;}
+.ms .arrow b{font-size:1.4rem;line-height:1;color:var(--accent);font-weight:400;}
+.ms .arrow .down{display:none;}
+@media (max-width:40rem){
+  .ms{grid-template-columns:minmax(0,1fr);}
+  .ms .arrow{max-width:none;flex-direction:row;justify-content:center;}
+  .ms .arrow .right{display:none;} .ms .arrow .down{display:inline;}
+}
