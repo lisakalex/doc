@@ -249,6 +249,34 @@ CMD ["java", "-jar", "app.jar"]</code></div>
 <p>A <code>.dockerignore</code> at the root of the context leaves files out. Build 6 used an
   allow-list: <code>*</code> to exclude everything, then <code>!</code> lines for the one file
   it needs. Build 7 does the same with the POMs and <code>services/reference/src</code>.</p>
+<p>Build 7's allow-list as a picture: the file, the repository next to it, and what each
+  entry does when <code>docker build .</code> runs from the repository root.</p>
+<figure class="ctx" aria-label="Diagram: the Build 7 .dockerignore excludes everything, then lets back in the five POMs and services/reference/src; target, .git, logs and the other folders stay on the laptop; about 12 kB is sent instead of 23.87 MB">
+  <div class="ign">
+    <div class="name">.dockerignore, at the context root</div>
+<div class="file"><i># leave everything out</i>
+*
+<i># then let back in</i>
+!pom.xml
+!services/*/pom.xml
+!services/reference/src</div>
+  </div>
+  <div class="rows">
+    <div class="name">The repository, and what happens to each part</div>
+    <div class="row out"><b>services/reference/target/ <span>22.7 MB</span></b><small>the old jar; changes on every <code>mvn package</code></small><span class="chip">left out</span></div>
+    <div class="row out"><b>.git/ <span>1.4 MB</span></b><small>changes on every commit</small><span class="chip">left out</span></div>
+    <div class="row out"><b>logs/</b><small>changes while the app runs</small><span class="chip">left out</span></div>
+    <div class="row out"><b>docs/, infra/, the other services' code</b><small>not needed to build <code>reference</code></small><span class="chip">left out</span></div>
+    <div class="row in"><b>pom.xml + four module POMs <span>8.8 kB</span></b><small>needed for <code>go-offline</code>; change rarely</small><span class="chip">sent</span></div>
+    <div class="row in"><b>services/reference/src/ <span>3.5 kB</span></b><small>the source; changes when you change code</small><span class="chip">sent</span></div>
+  </div>
+  <div class="sum">
+    <div class="bad"><strong>No .dockerignore: 23.87 MB sent</strong>A build, a commit or a log line changes the
+      <code>COPY . .</code> checksum, so that step and every step after it run again.</div>
+    <div class="good"><strong>The allow-list: about 12 kB sent</strong>The checksum changes only when a POM or the
+      source changes, which is exactly when a rebuild is needed.</div>
+  </div>
+</figure>
 </section>
 
 <section>

@@ -49,3 +49,31 @@ td.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;w
   .ms .arrow{max-width:none;flex-direction:row;justify-content:center;}
   .ms .arrow .right{display:none;} .ms .arrow .down{display:inline;}
 }
+
+/* the build context: the repository, the .dockerignore allow-list, and what reaches the builder */
+.ctx{display:grid;grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:.8rem;max-width:50rem;align-items:start;
+  font-family:"IBM Plex Mono",monospace;}
+.ctx .name{font-size:.64rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);}
+.ctx .ign{display:flex;flex-direction:column;gap:.35rem;}
+.ctx .file{border:1px solid var(--rule-strong);background:var(--code-bg);color:var(--code-ink);border-radius:5px;
+  padding:.5rem .65rem;font-size:.72rem;line-height:1.6;white-space:pre;overflow-x:auto;}
+.ctx .file i{font-style:normal;color:var(--code-muted);}
+.ctx .rows{display:flex;flex-direction:column;gap:.3rem;}
+.ctx .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .6rem;align-items:baseline;
+  border:1px solid var(--rule-strong);border-radius:5px;padding:.38rem .6rem;background:var(--surface);font-size:.68rem;}
+.ctx .row b{font-weight:600;color:var(--ink);}
+.ctx .row b span{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums;}
+.ctx .row small{grid-column:1;color:var(--ink-2);font-size:.64rem;}
+.ctx .chip{grid-column:2;grid-row:1/span 2;align-self:center;font-size:.62rem;font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;padding:.15rem .45rem;border-radius:4px;white-space:nowrap;}
+.ctx .out{background:var(--surface-2);border-style:dashed;}
+.ctx .out b{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--rule-strong);}
+.ctx .out .chip{color:var(--muted);border:1px solid var(--rule-strong);}
+.ctx .in{background:var(--good-soft);border-color:var(--good-rule);}
+.ctx .in .chip{color:var(--good);border:1px solid var(--good-rule);}
+.ctx .sum{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;}
+.ctx .sum div{border-radius:5px;padding:.5rem .65rem;font-size:.68rem;line-height:1.45;color:var(--ink-2);}
+.ctx .sum strong{display:block;color:var(--ink);font-size:.74rem;}
+.ctx .bad{background:var(--warn-soft);border:1px dashed var(--warn-rule);}
+.ctx .good{background:var(--good-soft);border:1px solid var(--good-rule);}
+@media (max-width:40rem){ .ctx,.ctx .sum{grid-template-columns:minmax(0,1fr);} }
