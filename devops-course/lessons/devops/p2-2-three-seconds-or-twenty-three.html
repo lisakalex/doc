@@ -35,7 +35,8 @@
 <h2>Three retakes first</h2>
 </div>
 <p>Lesson 2.1 has its interview and review open, and lesson 1.4 has one review question
-  left. They come before anything new.</p>
+  left. They come before anything new. Answer them from <a href="p2-1-ten-containers-one-image.html#the-whole-picture">the
+  layers picture in lesson 2.1</a>: start at the bottom and say what follows.</p>
 <ol class="todo">
 <li><strong>The 2.1 interview retake, cold.</strong> "What's actually in a Docker image, and
   what happens on disk when you start ten containers from it?" On 26 Nov it scored ½: the
@@ -49,65 +50,6 @@
 <details><summary>A Dockerfile copies <code>settings.xml</code> with a repository password in, runs <code>mvn package</code>, and deletes it in the next step. Is the password safe?</summary><div class="answer"><p><strong>No. It's in the layer the <code>COPY</code> made, and anyone who can pull the image can read it.</strong> The delete only adds a whiteout. <code>docker save</code> and <code>tar</code> get it back in two commands, and so does anything that reads the registry. Use <code>RUN --mount=type=secret</code>, which makes the file available to that one step without writing it into any layer. Then rotate the password, because it's already in every copy of the old image.</p></div></details>
 <details><summary>A build agent's <code>docker images</code> adds up to 24 GB, but <code>/var/lib/docker</code> uses 9 GB. Which number is right, and how do you see the real one?</summary><div class="answer"><p><strong>9 GB is right; the 24 GB counts shared layers many times.</strong> Each image's SIZE includes every layer it stands on, and most images on one agent share their base layers, which are stored once, named by their SHA-256. <code>docker system df</code> counts each layer once; <code>docker system df -v</code> splits every image into SHARED SIZE and UNIQUE SIZE.</p></div></details>
 <details><summary>"Connection refused" against "connection timed out": what does each tell you, and where do you look for each?</summary><div class="answer"><p><strong>Refused means the machine answered and nobody was listening. Timed out means nothing answered at all.</strong> Refused comes back in a millisecond, as a reset (RST) from the target's kernel, so the network path is fine. Look at the server: is the program running, and is it listening on that port and that address (<code>ss -ltnp</code>)? Timed out takes the full timeout, because the packets were dropped on the way. Look at firewalls, security groups, routing, and whether the IP is right at all.</p></div></details>
-</section>
-
-<section>
-<div class="sec-head">
-<p class="eyebrow">Lesson 2.1 in one picture</p>
-<h2>Image layers below, one writable layer per container on top</h2>
-</div>
-<p>All three retakes come out of this one picture. Read it from the bottom up: an image is a
-  stack of read-only layers, each stored once on disk and named by the SHA-256 of its content.
-  A container adds one thin writable layer on top, and overlayfs merges the stack into the one
-  filesystem the container sees. The sizes are the real ones from <code>docker history
-  interchange/reference:build6</code>.</p>
-<div class="stackwrap" tabindex="0" role="region" aria-label="Diagram: image layers and container layers">
-<figure class="stack">
-  <div class="lab">Containers · one writable layer each (the "upper"), deleted with the container</div>
-  <div class="ctrs">
-    <div class="up"><b>container 1</b>0 B written: logs go to stdout, not to a file</div>
-    <div class="up"><b>container 2</b>changed a file: copy-up first copied the whole file here from below</div>
-    <div class="up"><b>container 10</b>deleted a file: a whiteout here hides it; the layer below still has it</div>
-  </div>
-  <div class="ctrs one">
-    <div class="up"><b>container 11</b>its own upper, on the other image</div>
-  </div>
-  <div class="ovl">overlayfs: each container sees its upper merged over the lowers. A read falls through
-    to the highest layer that has the file. The first write copies the whole file up. The layers below never change.</div>
-  <div class="lab">Image layers · read-only (the "lowers"), stored once, shared by every container and image that uses them</div>
-  <div class="head">interchange/reference:build6 <small>· docker images says 359 MB</small></div>
-  <div class="head">another service <small>· example, same base</small></div>
-  <div class="layers">
-    <div class="ly meta">USER, ENV, EXPOSE, ENTRYPOINT <span>0 B, config only</span></div>
-    <div class="ly">COPY --chmod=644 …jar app.jar <span>23.6 MB</span></div>
-    <div class="ly">WORKDIR /app <span>0 B</span></div>
-    <div class="ly">RUN useradd … interchange <span>4.76 kB</span></div>
-  </div>
-  <div class="layers">
-    <div class="ly">COPY its own jar <span>its size</span></div>
-    <div class="ly">its own RUN steps <span>…</span></div>
-  </div>
-  <div class="base">
-    <div class="row"><b>FROM eclipse-temurin:21-jre</b><span>336 MB, stored once</span></div>
-    <small>Several layers of its own: Ubuntu, apt packages 68.6 MB, the JRE 166 MB. Both images point at
-      the same layers by their hash, so the disk holds them once.</small>
-  </div>
-</figure>
-</div>
-<div class="tw"><table>
-<thead><tr><th>What you see</th><th>Where it is in the picture</th><th>Which retake</th></tr></thead>
-<tbody>
-<tr><td>Ten containers of <code>build6</code> cost 359 MB plus a few kB</td><td>The image layers once, plus ten thin uppers</td><td>The 2.1 interview</td></tr>
-<tr><td><code>docker images</code> adds up to more than the disk holds</td><td>Each image's SIZE counts the green base again; the disk has it once</td><td>Q1, 24 GB against 9 GB</td></tr>
-<tr><td><code>RUN rm settings.xml</code> doesn't remove the password</td><td>The <code>rm</code> step is a new layer holding a whiteout; the <code>COPY</code> layer below still holds the file</td><td>Q3, the password</td></tr>
-<tr><td>A container's files vanish with <code>docker rm</code></td><td>They live only in its upper, so logs go to stdout and data to a volume</td><td>The 2.1 interview</td></tr>
-<tr><td>One Java line changed: only the jar step is rebuilt</td><td>Every layer is a cache entry; the change is in the top layer, so nothing below it is touched</td><td>This lesson</td></tr>
-</tbody>
-</table></div>
-<p>In the library: the shelf holds one copy of each volume, however many readers use it. Each
-  reader gets a clear sheet laid over the pages to write on. To mark up a page, they first
-  photocopy that whole page onto their sheet. Crossing a line out on the sheet hides it from
-  that reader, but the book on the shelf still has it.</p>
 </section>
 
 <section>

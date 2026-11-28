@@ -68,19 +68,54 @@
 <tr><td>changes a file from the image, even by one byte</td><td><strong>Copy-up:</strong> copies the <em>whole</em> file into the writable layer first, then changes the copy</td><td>The whole file's size</td></tr>
 <tr><td>deletes a file from the image</td><td>Writes a <strong>whiteout</strong> in the writable layer that hides it</td><td>Nothing freed: the file is still in the layer below</td></tr>
 </tbody></table></div>
-<div class="stack" role="img" aria-label="Three containers, each with a thin writable layer of about 34 kilobytes, sitting on one shared set of read-only image layers totalling 359 megabytes">
-<p class="label">Three containers from one image</p>
-<div class="tops">
-<div class="layer rw"><b>writable</b><span>34 kB</span></div>
-<div class="layer rw"><b>writable</b><span>34 kB</span></div>
-<div class="layer rw"><b>writable</b><span>34 kB</span></div>
+<p id="the-whole-picture">The whole picture, with Build 6's real layers. Read it from the bottom up: an image is a
+  stack of read-only layers, each stored once and named by the SHA-256 of its content. Each
+  container adds one thin writable layer, and overlayfs merges the stack into the one
+  filesystem the container sees. Every question in this lesson comes out of it.</p>
+<div class="picwrap" id="the-picture" tabindex="0" role="region" aria-label="Diagram: image layers and container layers">
+<figure class="pic">
+  <div class="lab">Containers · one writable layer each (the "upper"), deleted with the container</div>
+  <div class="ctrs">
+    <div class="up"><b>container 1</b>34 kB: logs go to stdout, so almost nothing is written here</div>
+    <div class="up"><b>container 2</b>changed a file: copy-up first copied the whole file here from below</div>
+    <div class="up"><b>container 10</b>deleted a file: a whiteout here hides it; the layer below still has it</div>
+  </div>
+  <div class="ctrs one">
+    <div class="up"><b>container 11</b>its own upper, on the other image</div>
+  </div>
+  <div class="ovl">overlayfs: each container sees its upper merged over the lowers. A read falls through
+    to the highest layer that has the file. The first write copies the whole file up. The layers below never change.</div>
+  <div class="lab">Image layers · read-only (the "lowers"), stored once, shared by every container and image that uses them</div>
+  <div class="head">interchange/reference:build6 <small>· docker images says 359 MB</small></div>
+  <div class="head">another service <small>· example, same base</small></div>
+  <div class="layers">
+    <div class="ly meta">USER, ENV, EXPOSE, ENTRYPOINT <span>0 B, config only</span></div>
+    <div class="ly">COPY --chmod=644 …jar app.jar <span>23.6 MB</span></div>
+    <div class="ly">WORKDIR /app <span>0 B</span></div>
+    <div class="ly">RUN useradd … interchange <span>4.76 kB</span></div>
+  </div>
+  <div class="layers">
+    <div class="ly">COPY its own jar <span>its size</span></div>
+    <div class="ly">its own RUN steps <span>…</span></div>
+  </div>
+  <div class="base">
+    <div class="row"><b>FROM eclipse-temurin:21-jre</b><span>336 MB, stored once</span></div>
+    <small>Several layers of its own: Ubuntu 102 MB, apt packages 68.6 MB, the JRE 166 MB. Both images point at
+      the same layers by their hash, so the disk holds them once.</small>
+  </div>
+</figure>
 </div>
-<p class="label">One image, read-only, shared by all three</p>
-<div class="layer ro"><b>COPY app.jar</b><span>23.6 MB</span></div>
-<div class="layer ro"><b>the Temurin 21 JRE</b><span>166 MB</span></div>
-<div class="layer ro"><b>apt packages: certificates, locales</b><span>68.6 MB</span></div>
-<div class="layer ro"><b>Ubuntu 26.04 base</b><span>102 MB</span></div>
-</div>
+<div class="tw"><table>
+<thead><tr><th>What you see</th><th>Where it is in the picture</th><th>Where it comes up</th></tr></thead>
+<tbody>
+<tr><td>Ten containers of <code>build6</code> cost 359 MB plus ten times 34 kB</td><td>The image layers once, plus ten thin uppers</td><td>The interview</td></tr>
+<tr><td><code>docker images</code> adds up to more than the disk holds</td><td>Each image's SIZE counts the green base again; the disk has it once</td><td>Question 1</td></tr>
+<tr><td><code>RUN rm</code> in a later step doesn't shrink the image or remove a password</td><td>The <code>rm</code> step is a new layer holding a whiteout; the layer below still holds the file</td><td>Questions 2 and 3</td></tr>
+<tr><td>One line appended to a 2 GB file from the image costs 2 GB</td><td>Copy-up: the whole file is copied into that container's upper first</td><td>Question 4</td></tr>
+<tr><td>A container's files vanish with <code>docker rm</code></td><td>They live only in its upper, so logs go to stdout and data to a volume</td><td>Question 5 and the interview</td></tr>
+<tr><td>One Java line changed: only the jar step is rebuilt</td><td>Every layer is also a cache entry; the change is in the top layer, so nothing below it is touched</td><td>Lesson 2.2</td></tr>
+</tbody>
+</table></div>
 <p>In the library: the image is a <strong>reference book</strong> on the shelf, one copy,
   that nobody may write in. Every reader who sits down with it gets their own sheet of
   <strong>tracing paper</strong> laid over the page, and that's the writable layer. Ten

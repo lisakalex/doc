@@ -22,30 +22,3 @@ td.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;w
 .cache .miss span{color:var(--ink);}
 .cache .total{font-family:"IBM Plex Mono",monospace;font-size:.8rem;font-weight:600;color:var(--ink);padding-top:.2rem;}
 @media (max-width:34rem){ .cache{grid-template-columns:1fr;} }
-
-/* the stack: image layers (read-only, shared) under one writable layer per container, merged by overlayfs */
-.stackwrap{overflow-x:auto;max-width:50rem;}
-.stack{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.3fr);gap:.4rem .7rem;min-width:36rem;
-  font-family:"IBM Plex Mono",monospace;padding-bottom:.2rem;}
-.stack .lab{grid-column:1/-1;font-size:.64rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
-  color:var(--muted);padding-top:.35rem;}
-.stack .head{font-size:.7rem;font-weight:600;color:var(--ink);}
-.stack .head small{font-weight:400;color:var(--muted);}
-.stack .ctrs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem;}
-.stack .ctrs.one{grid-template-columns:minmax(0,1fr);}
-.stack .up{border:1px dashed var(--warn-rule);background:var(--warn-soft);border-radius:5px;padding:.4rem .5rem;
-  font-size:.66rem;line-height:1.35;color:var(--ink-2);display:flex;flex-direction:column;gap:.15rem;}
-.stack .up b{font-size:.7rem;font-weight:600;color:var(--ink);}
-.stack .ovl{grid-column:1/-1;background:var(--accent-soft);color:var(--accent-ink);border-radius:5px;
-  padding:.42rem .65rem;font-size:.68rem;line-height:1.4;text-align:center;}
-.stack .layers{display:flex;flex-direction:column;gap:.3rem;}
-.stack .ly{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.36rem .6rem;
-  display:flex;justify-content:space-between;align-items:baseline;gap:.6rem;font-size:.68rem;color:var(--ink);}
-.stack .ly span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
-.stack .ly.meta{background:transparent;border-style:dotted;color:var(--muted);}
-.stack .base{grid-column:1/-1;background:var(--good-soft);border:1px solid var(--good-rule);border-radius:5px;
-  padding:.5rem .7rem;display:flex;flex-direction:column;gap:.2rem;font-size:.7rem;color:var(--ink);}
-.stack .base .row{display:flex;justify-content:space-between;gap:.6rem;align-items:baseline;flex-wrap:wrap;}
-.stack .base .row span{font-variant-numeric:tabular-nums;white-space:nowrap;}
-.stack .base small{color:var(--ink-2);font-size:.65rem;line-height:1.4;}
-.stackwrap:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
