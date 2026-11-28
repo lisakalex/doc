@@ -68,8 +68,12 @@
 <tr><td>changes a file from the image, even by one byte</td><td><strong>Copy-up:</strong> copies the <em>whole</em> file into the writable layer first, then changes the copy</td><td>The whole file's size</td></tr>
 <tr><td>deletes a file from the image</td><td>Writes a <strong>whiteout</strong> in the writable layer that hides it</td><td>Nothing freed: the file is still in the layer below</td></tr>
 </tbody></table></div>
-<p id="the-whole-picture">The whole picture, with Build 6's real layers. Read it from the bottom up: an image is a
-  stack of read-only layers, each stored once and named by the SHA-256 of its content. Each
+<p id="the-whole-picture">The whole picture, with Build 6's real layers. This one is drawn as a stack, the opposite
+  way to reading a Dockerfile, because that's how the layers sit: the <code>FROM</code> image
+  is the foundation at the bottom, each later line is laid on top of the one before, and the
+  container's writable layer goes on top of everything. That's why overlayfs calls them the
+  "lower" and "upper" layers, why a file is copied <em>up</em>, and why <code>docker
+  history</code> prints the newest layer first. An image is a stack of read-only layers, each stored once and named by the SHA-256 of its content. Each
   container adds one thin writable layer, and overlayfs merges the stack into the one
   filesystem the container sees. Every question in this lesson comes out of it.</p>
 <div class="picwrap" id="the-picture" tabindex="0" role="region" aria-label="Diagram: image layers and container layers">
@@ -85,7 +89,7 @@
   </div>
   <div class="ovl">overlayfs: each container sees its upper merged over the lowers. A read falls through
     to the highest layer that has the file. The first write copies the whole file up. The layers below never change.</div>
-  <div class="lab">Image layers · read-only (the "lowers"), stored once, shared by every container and image that uses them</div>
+  <div class="lab">Image layers · read-only (the "lowers"), stored once, shared · ↑ built upwards: the Dockerfile's first line is at the bottom</div>
   <div class="head">interchange/reference:build6 <small>· docker images says 359 MB</small></div>
   <div class="head">another service <small>· example, same base</small></div>
   <div class="layers">

@@ -36,7 +36,7 @@
 </div>
 <p>Lesson 2.1 has its interview and review open, and lesson 1.4 has one review question
   left. They come before anything new. Answer them from <a href="p2-1-ten-containers-one-image.html#the-whole-picture">the
-  layers picture in lesson 2.1</a>: start at the bottom and say what follows.</p>
+  layers picture in lesson 2.1</a>: start at the image and say what follows.</p>
 <ol class="todo">
 <li><strong>The 2.1 interview retake, cold.</strong> "What's actually in a Docker image, and
   what happens on disk when you start ten containers from it?" On 26 Nov it scored ½: the
@@ -195,27 +195,27 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /src/services/reference/target/reference-0.1.0-SNAPSHOT.jar app.jar
 CMD ["java", "-jar", "app.jar"]</code></div>
-<p>The same Dockerfile as a picture. Each stage is its own stack of layers, read from the bottom
-  up as in lesson 2.1. One file crosses from the left stack to the right one.</p>
+<p>The same Dockerfile as a picture, in the same order: top to bottom, as you read it. Each
+  stage is its own set of layers, and one file crosses from the left stage to the right one.</p>
 <figure class="ms" aria-label="Diagram: the build stage on the maven image makes the jar; COPY --from=build copies only the 23.6 MB jar into the runtime stage on the JRE image, which becomes the 359 MB image">
   <div class="stage s1">
     <div class="name">Stage 1 · build · not shipped</div>
     <div class="from">FROM maven:3.9-eclipse-temurin-21 AS build</div>
-    <div class="ly jar">RUN mvn package → target/…jar <span>the jar</span></div>
-    <div class="ly">COPY services/reference/src <span>source</span></div>
-    <div class="ly">RUN mvn dependency:go-offline <span>~/.m2, 104 MB</span></div>
-    <div class="ly">COPY the five pom.xml files <span>kB</span></div>
     <div class="ly base">Maven, the JDK with javac, Ubuntu <span>539 MB</span></div>
+    <div class="ly">COPY the five pom.xml files <span>kB</span></div>
+    <div class="ly">RUN mvn dependency:go-offline <span>~/.m2, 104 MB</span></div>
+    <div class="ly">COPY services/reference/src <span>source</span></div>
+    <div class="ly jar">RUN mvn package → target/…jar <span>the jar</span></div>
     <div class="fate">Used during the build, then left in the build cache. <code>docker builder prune</code> clears it.</div>
   </div>
   <div class="arrow"><b class="right">→</b><b class="down">↓</b><span>COPY --from=build<br>one file, 23.6 MB</span></div>
   <div class="stage s2">
     <div class="name">Stage 2 · runtime · this is the image</div>
     <div class="from">FROM eclipse-temurin:21-jre</div>
-    <div class="ly meta">CMD ["java", "-jar", "app.jar"] <span>0 B</span></div>
-    <div class="ly jar">COPY --from=build …jar app.jar <span>23.6 MB</span></div>
-    <div class="ly meta">WORKDIR /app <span>0 B</span></div>
     <div class="ly base">The JRE, no javac, no Maven, Ubuntu <span>336 MB</span></div>
+    <div class="ly meta">WORKDIR /app <span>0 B</span></div>
+    <div class="ly jar">COPY --from=build …jar app.jar <span>23.6 MB</span></div>
+    <div class="ly meta">CMD ["java", "-jar", "app.jar"] <span>0 B</span></div>
     <div class="fate"><code>ref:multi</code>: 336 MB + 23.6 MB = <strong>359 MB</strong>. This is what <code>docker push</code> sends and what runs.</div>
   </div>
 </figure>
