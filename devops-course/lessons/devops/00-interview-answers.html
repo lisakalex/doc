@@ -265,6 +265,10 @@
 <details><summary>Model answer · try it cold first</summary><div class="answer">
 <p>"Two separate causes. The slow build is the cache: Docker caches each step by its parent layer, its instruction and a checksum of the files it copies, and the first step that misses reruns everything after it. If the Dockerfile copies the whole source before downloading dependencies, every code change throws away the dependency layer. So I order by how often things change: the POMs first, then the dependency download in its own step, then the source and the package. I add a <code>.dockerignore</code> so <code>target/</code> and <code>.git</code> don't bust the cache, and on a long-lived agent a BuildKit cache mount for <code>~/.m2</code>. The size is the build tools shipping to production, so I use a multi-stage build: Maven in the first stage, then a second <code>FROM</code> on a JRE that copies in only the jar. On my project that took a one-line change from 22.8 seconds to 3.7, and the image from 632 MB to 359, with no Maven or compiler in production."</p>
 </div></details>
+<ul class="short">
+<li><b>What does a multi-stage build do, in one sentence?</b> The first stage uses a big image with the compiler to build the binary; the second stage starts from a small base image, copies in just the binary with <code>COPY --from</code>, and only that last stage becomes the image, so the compiler and the source never ship.</li>
+<li><b>Is the base image an operating system?</b> It's an operating system's files, not its kernel: a shell, the C library, a package manager. Every container runs on the host's kernel. In a build, the base supplies the tools each <code>RUN</code> step runs with; at run time, it supplies the libraries the program needs. A static Go binary needs none, so it can run <code>FROM scratch</code>.</li>
+</ul>
 </article>
 
 
