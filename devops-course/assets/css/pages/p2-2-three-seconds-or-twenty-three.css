@@ -77,3 +77,25 @@ td.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;w
 .ctx .bad{background:var(--warn-soft);border:1px dashed var(--warn-rule);}
 .ctx .good{background:var(--good-soft);border:1px solid var(--good-rule);}
 @media (max-width:40rem){ .ctx,.ctx .sum{grid-template-columns:minmax(0,1fr);} }
+
+/* the C library: what a jar runs on, one row per base image, the libc box is the one Alpine swaps */
+.libc{display:flex;flex-direction:column;gap:.55rem;max-width:50rem;font-family:"IBM Plex Mono",monospace;}
+.libc .row{display:grid;grid-template-columns:7.5rem repeat(4,minmax(0,1fr));gap:.35rem;align-items:stretch;}
+.libc .os{font-size:.66rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+  align-self:center;}
+.libc .box{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.4rem .5rem;
+  font-size:.68rem;line-height:1.35;color:var(--ink);display:flex;flex-direction:column;gap:.1rem;position:relative;}
+.libc .box small{color:var(--muted);font-size:.62rem;}
+.libc .box.c{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+.libc .box.c small{color:var(--accent-ink);font-weight:400;}
+.libc .box.k{background:var(--surface-2);border-style:dashed;}
+.libc .box:not(:last-child)::after{content:"→";position:absolute;right:-.33rem;top:50%;transform:translate(50%,-50%);
+  color:var(--muted);font-size:.8rem;}
+.libc .note{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:.35rem;}
+.libc .warn{background:var(--warn-soft);border:1px dashed var(--warn-rule);border-radius:5px;padding:.45rem .6rem;
+  font-size:.68rem;line-height:1.45;color:var(--ink-2);}
+@media (max-width:40rem){
+  .libc .row,.libc .note{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .libc .os{grid-column:1/-1;}
+  .libc .box:not(:last-child)::after{content:none;}
+}

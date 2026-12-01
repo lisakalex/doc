@@ -292,6 +292,43 @@ CMD ["java", "-jar", "app.jar"]</code></div>
 <tr><td><code>eclipse-temurin:21-jre</code></td><td class="num">336 MB</td><td>The runtime on Ubuntu 26.04, glibc, <code>bash</code>, <code>apt</code>. Build 6 uses it.</td></tr>
 <tr><td><code>eclipse-temurin:21-jre-alpine</code></td><td class="num">214 MB</td><td>The runtime on Alpine 3.24: musl libc instead of glibc, BusyBox, <code>apk</code>.</td></tr>
 </tbody></table></div>
+<h3>What musl and glibc are</h3>
+<p>A jar doesn't talk to the machine directly. The <code>java</code> binary runs it, and
+  <code>java</code>, like almost every program on Linux, asks a shared library to do the basic
+  work for it: open files, allocate memory, look up hostnames, read the time zone. That library
+  is the <strong>C library</strong>, or libc, and it talks to the kernel. The kernel always
+  belongs to the host; the C library comes with the image.</p>
+<figure class="libc" aria-label="Diagram: on both images the jar runs on the java binary, which calls the C library, which calls the host's kernel. Ubuntu's image has glibc 2.43, Alpine's has musl. A native library in the jar built for glibc won't load on musl.">
+  <div class="row">
+    <div class="os">21-jre · Ubuntu</div>
+    <div class="box">your jar<small>bytecode</small></div>
+    <div class="box">java, the JVM<small>a binary, built for glibc</small></div>
+    <div class="box c">glibc 2.43<small>the C library</small></div>
+    <div class="box k">Linux kernel<small>the host's, shared</small></div>
+  </div>
+  <div class="row">
+    <div class="os">21-jre-alpine · Alpine</div>
+    <div class="box">your jar<small>the same bytecode</small></div>
+    <div class="box">java, the JVM<small>a different build, for musl</small></div>
+    <div class="box c">musl<small>the C library</small></div>
+    <div class="box k">Linux kernel<small>the host's, shared</small></div>
+  </div>
+  <div class="note">
+    <div></div>
+    <div class="warn"><strong>Where it breaks:</strong> some jars carry native libraries (<code>.so</code> files
+      used through JNI, for fast networking or compression). They call the C library directly. One built for
+      glibc won't load on musl, often only when that code first runs.</div>
+  </div>
+</figure>
+<p>glibc is the GNU C library: large, decades old, the standard on Ubuntu, Debian and Red Hat.
+  musl is small and simple, which is why Alpine chose it. They do the same job but aren't
+  interchangeable, so Temurin ships a separate Java build for Alpine. Your bytecode doesn't care;
+  only native code does. You can ask any image which one it has:</p>
+<div class="code"><code>$ docker run --rm --entrypoint sh eclipse-temurin:21-jre -c 'ldd --version | head -1'
+ldd (Ubuntu GLIBC 2.43-2ubuntu2.7) 2.43
+$ docker run --rm --entrypoint sh eclipse-temurin:21-jre-alpine -c 'ldd --version 2&gt;&amp;1 | head -1'
+musl libc (x86_64)
+$ unzip -l app.jar | grep '\.so'     <span class="c"># any native libraries in the jar?</span></code></div>
 <p>Alpine saves 122 MB here, but it isn't free. musl isn't glibc, so a JNI library built for
   glibc won't load, and DNS and locale behaviour differ in small ways. BusyBox's tools are
   thinner when you debug inside the container. Test the service on it, not just the build. The
