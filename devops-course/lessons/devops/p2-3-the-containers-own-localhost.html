@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Container's Own Localhost</title>
+<link rel="icon" href="../../assets/img/favicon-lesson.svg">
+<link rel="stylesheet" href="../../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../../assets/css/lesson.css">
+<link rel="stylesheet" href="../../assets/css/pages/p2-3-the-containers-own-localhost.css">
+</head>
+<body>
+<div class="wrap">
+<header class="masthead">
+<p class="eyebrow">Phase 2 · Lesson 2.3 · AWS + DevOps course</p>
+<h1>The Container's Own Localhost</h1>
+<p class="lede">The service works on your laptop. You put it in a container, the log says
+  <code>Tomcat started on port 8081</code>, <code>docker ps</code> says it's up, and
+  <code>curl</code> says <code>Connection reset by peer</code>. Nothing is broken. The service
+  is listening on <code>127.0.0.1</code>, and inside a container that address means the
+  container, not your laptop. Every container has its own network: its own localhost, its own
+  IP address and its own set of ports. This lesson is how a request gets in, how containers
+  find each other by name, and how to read the error when they can't.</p>
+<div class="facts">
+<span class="fact">~3 hours</span>
+<span class="fact">week 8</span>
+<span class="fact">laptop; Docker, no sudo</span>
+<span class="fact">Docker 29.9 · nginx 1.30 · Build 7's image</span>
+</div>
+</header>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Review · lessons 2.2 and 1.4, still open</p>
+<h2>Three questions first</h2>
+</div>
+<p>Answer them out loud, without notes. The 2.2 interview is still open too. The third question
+  is also the start of this lesson.</p>
+<details><summary>A Java service's Docker build downloads every Maven dependency on every commit, even when only one line of Java changed. Why, and what's the fix? (2.2)</summary><div class="answer"><p><strong>The source is copied before the dependencies are fetched, so a source change misses the cache at that <code>COPY</code>, and every step after it runs again.</strong> Copy the POMs first, fetch the dependencies in their own <code>RUN</code>, then copy the source and package. Now a code change misses below the download, which stays CACHED.</p></div></details>
+<details><summary>Someone wants to move the runtime image from <code>21-jre</code> to <code>21-jre-alpine</code> to save 120 MB. What do you check before agreeing? (2.2)</summary><div class="answer"><p><strong>That the service really runs on musl, not just that the image builds.</strong> Alpine has musl instead of glibc, so a native library built for glibc won't load. Look for <code>.so</code> files in the jar, and run the tests and real requests on the Alpine image. The base is also shared between containers, so the saving is smaller than it looks.</p></div></details>
+<details><summary>"Connection refused" against "connection timed out": what does each tell you, and where do you look for each? (1.4)</summary><div class="answer"><p><strong>Refused means something answered and said nobody is listening. Timed out means nothing answered at all.</strong> Refused comes back at once, so you reached a machine: look there with <code>ss -ltnp</code>. Timed out takes the full wait, so the packets were dropped: look along the path, at the IP, the route, firewalls and security groups.</p></div></details>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">The mechanism</p>
+<h2>Every container gets its own network</h2>
+</div>
+<p>A container is a process on your laptop's kernel (lesson 2.1). When Docker starts it, it puts
+  the process in its own <strong>network namespace</strong>: a separate set of network
+  interfaces, addresses, routes and ports. This is <code>reference</code> seen from inside its
+  own namespace:</p>
+<div class="code"><code>$ docker run -d --name n23-none --memory 512m interchange/reference:build7
+$ docker run --rm --network container:n23-none alpine sh -c 'ip addr; ip route; netstat -ltn'
+1: lo     inet 127.0.0.1/8                 <span class="c"># its own localhost</span>
+2: eth0   inet 172.17.0.3/16               <span class="c"># its own address</span>
+default via 172.17.0.1 dev eth0            <span class="c"># the way out: docker0 on the laptop</span>
+tcp   :::8081   LISTEN                     <span class="c"># its own port 8081</span></code></div>
+<p>(<code>--network container:n23-none</code> starts a second container inside the first one's
+  network. That's how you look around when the image has no <code>ip</code> or
+  <code>ss</code>.)</p>
+<p>The container's <code>eth0</code> is one end of a virtual cable. The other end is plugged
+  into <strong>docker0</strong>, a virtual switch on the laptop, called a
+  <strong>bridge</strong>. The laptop has an address on that bridge too,
+  <code>172.17.0.1</code>.</p>
+<figure class="host" aria-label="Diagram: the laptop holds two containers. Each container has its own localhost, its own eth0 address and its own port 8081. Both are plugged into the docker0 bridge at 172.17.0.1. The laptop has its own localhost and its own ports.">
+  <div class="cap">Your laptop · its own localhost 127.0.0.1 · its own ports</div>
+  <div class="pair">
+    <div class="ctr">
+      <div class="cap">container A · its own network</div>
+      <div class="bit lo">localhost 127.0.0.1<small>means container A</small></div>
+      <div class="bit">port 8081<small>reference listens here</small></div>
+      <div class="bit eth">eth0 172.17.0.3</div>
+    </div>
+    <div class="ctr">
+      <div class="cap">container B · its own network</div>
+      <div class="bit lo">localhost 127.0.0.1<small>means container B</small></div>
+      <div class="bit">port 8081<small>no clash with A's 8081</small></div>
+      <div class="bit eth">eth0 172.17.0.4</div>
+    </div>
+  </div>
+  <div class="bridge">docker0, the bridge · 172.17.0.1 · every container on it can reach the others by IP</div>
+</figure>
+<p>Two things follow. Ten containers can all listen on 8081, because they're ten different
+  port 8081s. And <code>localhost</code> inside a container never means the laptop or another
+  container:</p>
+<div class="code"><code>$ docker run --rm alpine wget -T 5 -qO- http://localhost:8081/customers/C001
+wget: can't connect to remote host: <span class="r">Connection refused</span></code></div>
+<p>That new container asked itself. Nothing in it listens on 8081, so it was refused at once.</p>
+<p>In the library: each container is a reading room with its own internal phone.
+  Dialling 0 reaches the desk <em>in that room</em>. Every room has a desk 8081, and nobody is
+  confused, because you never dial another room's desk by its inside number alone.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Publishing</p>
+<h2><code>-p</code> opens a door on the laptop</h2>
+</div>
+<p>To let traffic in from outside, you <strong>publish</strong> a port. Read
+  <code>-p</code> from left to right, from the outside in:</p>
+<div class="code"><code>-p  127.0.0.1 : 18082 : 8081
+    │           │       └─ the port the app listens on, inside the container
+    │           └───────── the port on the laptop
+    └───────────────────── which laptop address; leave it out and it's all of them</code></div>
+<p>Three containers from the same image, three ways to publish:</p>
+<div class="code"><code>$ docker ps --format '{{.Names}}\t{{.Ports}}'
+n23-none    8081/tcp                                        <span class="c"># not published</span>
+n23-local   127.0.0.1:18082-&gt;8081/tcp                       <span class="c"># this laptop only</span>
+n23-all     0.0.0.0:18083-&gt;8081/tcp, [::]:18083-&gt;8081/tcp   <span class="c"># every address of the laptop</span></code></div>
+<div class="tw"><table>
+<thead><tr><th>Published as</th><th>From the laptop</th><th>From the Wi-Fi address</th></tr></thead>
+<tbody>
+<tr><td>nothing</td><td>only by container IP: <code>curl 172.17.0.3:8081</code></td><td>no way in</td></tr>
+<tr><td><code>-p 127.0.0.1:18082:8081</code></td><td>works</td><td><strong>refused</strong>, 0 ms</td></tr>
+<tr><td><code>-p 18083:8081</code></td><td>works</td><td><strong>works</strong>, for anyone who can reach the laptop</td></tr>
+</tbody></table></div>
+<p><code>8081/tcp</code> on its own in <code>docker ps</code> isn't a published port. It's
+  <code>EXPOSE</code> from the Dockerfile, which is documentation. Only an arrow
+  (<code>-&gt;</code>) is a door.</p>
+<div class="call warn">
+<h3>The short form is open to the network</h3>
+<p><code>-p 18083:8081</code> listens on every address. Docker's documentation also warns that
+  published ports go around <code>ufw</code>: Docker writes its own firewall rules, and the
+  traffic is diverted to the container before it reaches the rules <code>ufw</code> manages. A
+  database published with <code>-p 5432:5432</code> can be reachable from the network with the
+  firewall on. Write <code>127.0.0.1:</code> in front unless someone outside really needs
+  it.</p>
+</div>
+<p>Only the laptop's side of <code>-p</code> can clash, because there's only one laptop:</p>
+<div class="code"><code>$ docker run --rm -p 127.0.0.1:18082:8081 interchange/reference:build7
+… Bind for 127.0.0.1:18082 failed: <span class="r">port is already allocated</span></code></div>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Bound to localhost</p>
+<h2>The door is open and nobody is behind it</h2>
+</div>
+<p>A published request arrives at the container's <code>eth0</code>, not at its localhost. So
+  the app must listen on <code>0.0.0.0</code> (or <code>::</code>), which means "all of my
+  addresses". Many programs listen on <code>127.0.0.1</code> by default, which is a safe choice
+  on a server and a useless one in a container. With Spring Boot you can cause it with one
+  variable:</p>
+<div class="code"><code>$ docker run -d --name n23-bound --memory 512m -e SERVER_ADDRESS=127.0.0.1 \
+    -p 127.0.0.1:18084:8081 interchange/reference:build7
+$ docker logs n23-bound | grep -o 'Tomcat started.*'
+Tomcat started on port 8081 (http) with context path '/'     <span class="c"># looks healthy</span>
+$ docker exec n23-bound curl -s http://localhost:8081/customers/C001
+{"id":"C001","name":"Northwind Traders","country":"GB"}      <span class="c"># works from inside</span>
+$ curl http://127.0.0.1:18084/customers/C001
+curl: (56) Recv failure: <span class="r">Connection reset by peer</span>              <span class="c"># not from outside</span></code></div>
+<p>A request from outside passes three points, and all three must be right. Each row is a
+  container I ran:</p>
+<figure class="hops" aria-label="Diagram: three requests, each passing the laptop port, the container port and the app's bind address. The first works. The second reaches a container where the app listens on 127.0.0.1 only and is reset. The third is published to container port 8080, where nothing listens, and is reset.">
+  <div class="row heads">
+    <div></div><div>1 · the laptop's port</div><div>2 · arrives at eth0, port</div><div>3 · the app listens on</div><div>result</div>
+  </div>
+  <div class="row">
+    <div class="who">n23-local</div>
+    <div class="box">127.0.0.1:18082</div><div class="box">8081</div><div class="box">0.0.0.0:8081<small>all addresses</small></div><div class="box yes">200</div>
+  </div>
+  <div class="row">
+    <div class="who">n23-bound</div>
+    <div class="box">127.0.0.1:18084</div><div class="box">8081</div><div class="box no">127.0.0.1:8081<small>not eth0</small></div><div class="box bad">reset</div>
+  </div>
+  <div class="row">
+    <div class="who">n23-wrong</div>
+    <div class="box">127.0.0.1:18085</div><div class="box no">8080<small>wrong port</small></div><div class="box">0.0.0.0:8081</div><div class="box bad">reset</div>
+  </div>
+</figure>
+<h3>Why "reset" and not "refused"?</h3>
+<p>Because two machines' worth of network are involved. On the laptop, Docker runs a small
+  program, <code>docker-proxy</code>, that listens on <code>127.0.0.1:18084</code>. It
+  <strong>accepts</strong> your connection, then tries the container, is refused there, and
+  hangs up on you. Your <code>curl</code> sees a connection that opened and was dropped:
+  reset.</p>
+<p>Come in by the laptop's network address instead and there's no proxy in the middle. A
+  firewall rule rewrites the destination to the container, the container's own network answers,
+  and you get a plain refusal. It's the same broken container, with two different errors:</p>
+<div class="code"><code><span class="c"># the same app bound to 127.0.0.1, published with -p 18086:8081</span>
+$ curl http://127.0.0.1:18086/customers/C001
+curl: (56) Recv failure: Connection reset by peer
+$ curl http://192.168.1.50:18086/customers/C001        <span class="c"># the laptop's Wi-Fi address</span>
+curl: (7) Failed to connect to 192.168.1.50 port 18086 after 0 ms</code></div>
+<p>So with containers, <strong>a reset straight away on a published port usually means: the door
+  is there, and the app isn't behind it.</strong> Check the bind address and the container port
+  first.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Container to container</p>
+<h2>Names work on your own network, not on the default one</h2>
+</div>
+<p>Containers shouldn't call each other by IP, because the IP isn't theirs to keep. I removed
+  <code>n23-ref</code>, started something else in between, and started it again:</p>
+<div class="code"><code>before   172.25.0.2
+after    172.25.0.3</code></div>
+<p>They call each other by <strong>name</strong>, and Docker's built-in DNS answers with the
+  current address. It only does that on a network you created yourself:</p>
+<div class="code"><code>$ docker run --rm alpine wget -T 5 -qO- http://n23-none:8081/customers/C001
+wget: <span class="r">bad address</span> 'n23-none:8081'                           <span class="c"># default bridge: no names</span>
+
+$ docker network create n23-net
+$ docker run -d --name n23-ref --network n23-net --memory 512m interchange/reference:build7
+$ docker run --rm --network n23-net alpine wget -T 5 -qO- http://n23-ref:8081/customers/C001
+{"id":"C001","name":"Northwind Traders","country":"GB"}      <span class="c"># your own network: names work</span>
+$ docker run --rm --network n23-net alpine grep nameserver /etc/resolv.conf
+nameserver 127.0.0.11                                        <span class="c"># Docker's DNS server</span></code></div>
+<p>Note the port: <strong>8081</strong>, the container's own. Containers on the same network go
+  straight to each other, so <code>-p</code> plays no part. Using the laptop's port here is a
+  common mistake, and it's refused.</p>
+<figure class="nets" aria-label="Diagram: two Docker networks. On n23-net, a caller asks the DNS server at 127.0.0.11 for n23-ref, gets its address and connects to port 8081. On n23-other, a stranger can't resolve the name, and connecting by IP address times out.">
+  <div class="net">
+    <div class="cap">network n23-net</div>
+    <div class="step">caller asks: "who is n23-ref?"</div>
+    <div class="arr">↓</div>
+    <div class="step dns">DNS at 127.0.0.11: "172.25.0.2"</div>
+    <div class="arr">↓</div>
+    <div class="step good">n23-ref:8081 answers: 200<small>no -p needed</small></div>
+  </div>
+  <div class="net">
+    <div class="cap">network n23-other</div>
+    <div class="step">a stranger asks: "who is n23-ref?"</div>
+    <div class="arr">↓</div>
+    <div class="step dns">DNS at 127.0.0.11: no such name<small>wget: bad address</small></div>
+    <div class="arr">↓ tries the IP anyway</div>
+    <div class="step bad">172.25.0.2:8081: silence<small>timed out after 5 s</small></div>
+  </div>
+</figure>
+<p>The right side is a security feature. Docker drops packets between networks, so a container
+  can only reach what shares a network with it. That's why a typical setup has a
+  <code>frontend</code> and a <code>backend</code> network, with the database only on the
+  second. A container can be on both: <code>docker network connect n23-net n23-none</code>
+  gave <code>n23-none</code> a second address, and its name worked there at once.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">The method</p>
+<h2>"The container is up, but I can't reach it"</h2>
+</div>
+<p>The error tells you how far the request got. Read it before you change anything:</p>
+<div class="tw"><table>
+<thead><tr><th>Error</th><th>How far it got</th><th>Likely cause</th><th>Look with</th></tr></thead>
+<tbody>
+<tr><td><code>bad address</code>, <code>could not resolve host</code></td><td>No address yet</td><td>Not on the same network, or the default bridge, or a typo</td><td><code>docker inspect</code>, the Networks part</td></tr>
+<tr><td>Refused, at once</td><td>Reached a machine or container; nobody on that port</td><td>Port not published; wrong port; calling <code>localhost</code> inside a container</td><td><code>docker ps</code>: is there an arrow? <code>ss -ltn</code> on the laptop</td></tr>
+<tr><td>Reset, at once</td><td>Docker's proxy accepted it; the app didn't</td><td>The app is bound to 127.0.0.1; wrong container port; still starting</td><td><code>docker logs</code>; <code>netstat -ltn</code> from inside its network</td></tr>
+<tr><td>Timed out</td><td>Nothing answered</td><td>Different Docker networks; a firewall or security group</td><td>The networks first, then the path</td></tr>
+</tbody></table></div>
+<p>Then work from the inside out. The first step that fails is where the problem is:</p>
+<div class="code"><code><span class="c"># 1. inside the container: does the app answer itself?</span>
+docker exec NAME curl -s http://localhost:8081/actuator/health
+<span class="c"># 2. which address is it listening on?  0.0.0.0 or :: is good, 127.0.0.1 is the bug</span>
+docker run --rm --network container:NAME alpine netstat -ltn
+<span class="c"># 3. is it published, to the right container port?</span>
+docker port NAME
+<span class="c"># 4. from the laptop</span>
+curl -v http://127.0.0.1:18082/actuator/health</code></div>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Lab</p>
+<h2>Six parts, five of them on your laptop</h2>
+</div>
+<p>Write your prediction down before each run: <strong>200, refused, reset, timed out or bad
+  address?</strong> Everything is named <code>n23-…</code>, so nothing of yours is touched. No
+  <code>sudo</code>. <code>reference</code> takes about ten seconds to start.</p>
+
+<h3>Part 1: two localhosts <span class="muted">· the namespace</span></h3>
+<div class="code"><code>docker run -d --name n23-none --memory 512m interchange/reference:build7
+docker exec n23-none curl -s http://localhost:8081/customers/C001
+docker run --rm alpine wget -T 5 -qO- http://localhost:8081/customers/C001
+docker run --rm --network container:n23-none alpine sh -c 'ip addr; ip route; netstat -ltn'</code></div>
+<p>Predict the second and third lines. Both say <code>localhost:8081</code>. Why do they
+  differ?</p>
+
+<h3>Part 2: three ways to publish <span class="muted">· -p</span></h3>
+<div class="code"><code>docker run -d --name n23-local --memory 512m -p 127.0.0.1:18082:8081 interchange/reference:build7
+docker run -d --name n23-all   --memory 512m -p 18083:8081 interchange/reference:build7
+docker ps --filter name=n23 --format '{{.Names}}\t{{.Ports}}'
+ss -ltn | grep 1808
+LAN=$(hostname -I | cut -d' ' -f1)
+for p in 18082 18083; do for h in 127.0.0.1 $LAN; do echo "== $h:$p"; curl -sS -m 5 http://$h:$p/customers/C001; echo; done; done</code></div>
+<p>Predict all four results of the loop. Then remove <code>n23-all</code>
+  (<code>docker rm -f n23-all</code>): it's open to your network.</p>
+
+<h3>Part 3: bound to localhost <span class="muted">· the bug in the title</span></h3>
+<div class="code"><code>docker run -d --name n23-bound --memory 512m -e SERVER_ADDRESS=127.0.0.1 -p 127.0.0.1:18084:8081 interchange/reference:build7
+docker run -d --name n23-wrong --memory 512m -p 127.0.0.1:18085:8080 interchange/reference:build7
+curl http://127.0.0.1:18084/customers/C001
+curl http://127.0.0.1:18085/customers/C001
+docker run --rm --network container:n23-bound alpine netstat -ltn
+docker run --rm --network container:n23-wrong alpine netstat -ltn</code></div>
+<p>Both <code>curl</code>s give the same error. Which <code>netstat</code> line tells you which
+  bug is which?</p>
+
+<h3>Part 4: names <span class="muted">· your own network</span></h3>
+<div class="code"><code>docker run --rm alpine wget -T 5 -qO- http://n23-none:8081/customers/C001
+docker network create n23-net
+docker run -d --name n23-ref --network n23-net --memory 512m interchange/reference:build7
+docker run --rm --network n23-net alpine wget -T 5 -qO- http://n23-ref:8081/customers/C001
+docker run --rm --network n23-net alpine wget -T 5 -qO- http://localhost:8081/customers/C001</code></div>
+<p>Predict each <code>wget</code>. <code>n23-ref</code> has no <code>-p</code>: does that
+  matter?</p>
+
+<h3>Part 5: two networks <span class="muted">· isolation</span></h3>
+<div class="code"><code>docker network create n23-other
+IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' n23-ref); echo $IP
+docker run --rm --network n23-other alpine wget -T 5 -qO- http://n23-ref:8081/customers/C001
+docker run --rm --network n23-other alpine wget -T 5 -qO- http://$IP:8081/customers/C001</code></div>
+<p>Predict both errors. They're different: which one is DNS and which one is packets? Then clean
+  up:</p>
+<div class="code"><code>docker rm -f n23-none n23-local n23-all n23-bound n23-wrong n23-ref
+docker network rm n23-net n23-other</code></div>
+
+<h3>Part 6: your servers <span class="muted">· at work, look only</span></h3>
+<p>On a server that runs Docker: <code>docker ps --format '{{.Names}}\t{{.Ports}}'</code>. How
+  many ports are published on <code>0.0.0.0</code>, and how many on <code>127.0.0.1</code>? Is a
+  database or an admin page among the first group? Compare with <code>ss -ltn</code>.
+  <code>docker network ls</code>: are containers on their own networks or on the default
+  bridge? Change nothing. Leave out hostnames, IP addresses, and container names that name a
+  customer or a project.</p>
+<p><strong>Done when:</strong> you can say, without notes, what <code>localhost</code> means
+  inside a container, what each of the three parts of <code>-p</code> is, why an app bound to
+  127.0.0.1 can't be published, and what you need for one container to call another by
+  name.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Check</p>
+<h2>Five questions</h2>
+</div>
+<p>Out loud first, and end each one with "because…" and the consequence.</p>
+<details><summary>A service works with <code>docker exec … curl localhost:8081</code>, but <code>curl</code> on the published port from the host gives "connection reset by peer". What's wrong, and how do you prove it?</summary><div class="answer"><p><strong>The app is probably listening on 127.0.0.1 inside the container, or <code>-p</code> points at the wrong container port.</strong> Published traffic arrives at the container's <code>eth0</code>, so an app bound to its own localhost never sees it. Docker's proxy on the host accepts the connection, is refused by the container and drops you, which is why it's a reset. Prove it with <code>docker run --rm --network container:NAME alpine netstat -ltn</code> and <code>docker port NAME</code>. Fix the bind address to <code>0.0.0.0</code>, or correct the port.</p></div></details>
+<details><summary>A container's config says the database is at <code>localhost:5432</code>. Postgres runs in another container, published on the host's 5432. The app gets "connection refused". Why, and what should the config say?</summary><div class="answer"><p><strong><code>localhost</code> is the app's own container, and there's no Postgres in it.</strong> Put both containers on one network you created and use the database container's name and its own port, <code>postgres:5432</code>. The published port isn't needed for this at all, so you can remove it, and then the database isn't reachable from outside.</p></div></details>
+<details><summary>Two containers on the default bridge can reach each other by IP but not by name. Why, and why not just use the IP?</summary><div class="answer"><p><strong>Docker's DNS only resolves container names on networks you create, not on the default bridge.</strong> The IP belongs to the network, not to the container: after a restart or a recreate it can be different, and then the config points at nothing, or at another container. Create a network, attach both, and use names.</p></div></details>
+<details><summary>What's the difference between <code>-p 5432:5432</code> and <code>-p 127.0.0.1:5432:5432</code> on a server with <code>ufw</code> enabled?</summary><div class="answer"><p><strong>The first listens on every address of the server, and <code>ufw</code> may not protect it. The second can only be reached from the server itself.</strong> Docker writes its own firewall rules for published ports, and that traffic is diverted before <code>ufw</code>'s rules see it. So the database could be open to the network while <code>ufw status</code> looks fine. Publish on 127.0.0.1, or don't publish at all if only other containers need it.</p></div></details>
+<details><summary>From a container, <code>wget http://api:8081</code> says "bad address", and the same call to the API's IP address times out. What does each error tell you, and what's the one cause of both?</summary><div class="answer"><p><strong>They're on different Docker networks.</strong> "Bad address" is DNS: Docker only answers with names from the networks the caller is on. The timeout is packets: Docker drops traffic between networks, so nothing answers. If it were the same network with a dead service, you'd get an address and then "refused". Attach the caller with <code>docker network connect</code>, or put it in the right network from the start, after checking that it's meant to reach the API.</p></div></details>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Build 8 · Interchange</p>
+<h2>One door: nginx in front, <code>reference</code> not published</h2>
+</div>
+<p>Build 7's container is published directly. In a real system the services stay on a private
+  network and one container at the edge takes the traffic. Build 8 makes that: an
+  <code>edge</code> container with nginx is the only published port, and it calls
+  <code>reference</code> by name.</p>
+<figure class="edge" aria-label="Diagram: your browser calls 127.0.0.1:18080 on the laptop, which is published to the edge container's port 80. nginx in the edge container calls reference on port 8081 by name, over the private interchange network. reference has no published port.">
+  <div class="box">curl on the laptop<small>127.0.0.1:18080</small></div>
+  <div class="arr"><b>→</b><small>-p 127.0.0.1:18080:80</small></div>
+  <div class="inner">
+    <div class="cap">network interchange</div>
+    <div class="line">
+      <div class="box door">edge<small>nginx, port 80, published</small></div>
+      <div class="arr"><b>→</b><small>by name</small></div>
+      <div class="box">reference<small>port 8081, not published</small></div>
+    </div>
+  </div>
+</figure>
+<ol class="todo">
+<li><strong>Branch:</strong> <code>git switch phase2-build7</code>, then
+  <code>git switch -c phase2-build8</code>. Remove the old container:
+  <code>docker rm -f reference</code>.</li>
+<li><strong>The network and the service:</strong>
+  <code>docker network create interchange</code>, then run <code>interchange/reference:build7</code>
+  with <code>--name reference --network interchange --memory 512m</code> and <strong>no</strong>
+  <code>-p</code>. Predict: what does <code>curl localhost:18081</code> say now?</li>
+<li><strong>The edge, first version.</strong> Write <code>infra/edge/default.conf</code>: a
+  <code>server</code> that listens on 80, with <code>location /</code> and
+  <code>proxy_pass http://reference:8081;</code>. Run <code>nginx:1.30.6-alpine</code> as
+  <code>edge</code> on the same network, with <code>-p 127.0.0.1:18080:80</code> and the file
+  mounted read-only at <code>/etc/nginx/conf.d/default.conf</code>. Get C001 through
+  18080.</li>
+<li><strong>Break it.</strong> Remove <code>reference</code>, start
+  <code>docker run -d --name squat --network interchange alpine sleep 600</code> so that the old
+  IP is taken, and run <code>reference</code> again. Predict what <code>edge</code> says, then
+  read <code>docker logs edge</code>. Which IP is it calling? This is lesson 1.4's "dig shows the
+  new IP, the app uses the old one".</li>
+<li><strong>Fix it.</strong> nginx looked the name up once, when it started. Make it ask
+  again:
+<div class="code"><code>server {
+    listen 80;
+    resolver 127.0.0.11 valid=10s;          <span class="c"># Docker's DNS, asked again after 10 s</span>
+    location / {
+        set $upstream reference;            <span class="c"># a variable makes nginx resolve per request</span>
+        proxy_pass http://$upstream:8081;
+    }
+}</code></div>
+  Recreate <code>edge</code>, repeat step 4, and wait ten seconds. Comment both lines with
+  their "because".</li>
+<li><strong>Prove it:</strong> <code>docker ps</code> shows one arrow, on
+  <code>edge</code>; C001 through 18080; <code>docker port reference</code> prints nothing. Remove
+  <code>squat</code>.</li>
+<li><strong>Commit</strong> <code>infra/edge/default.conf</code>, with the three run commands in a
+  comment at the top.</li>
+</ol>
+<p><strong>Done when:</strong> C001 comes back through <code>edge</code>, <code>reference</code>
+  has no published port, and <code>edge</code> still works after <code>reference</code> comes back
+  with a new IP address. When I tested this, the first version gave <code>502</code> after the
+  change and the second gave <code>200</code>.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interview answer · 60 seconds, spoken</p>
+<h2>"The container is running and its log looks healthy, but you can't reach the service. What do you check?"</h2>
+</div>
+<p>Mechanism first: a container has its own network, so its localhost isn't the host's, and
+  published traffic arrives at its <code>eth0</code>. Then use the error to see how far the
+  request got: no address is DNS or the wrong network, refused is nobody on that port, reset is
+  the proxy with no app behind it, and a timeout is different networks or a firewall. Then the
+  order, from the inside out: does it answer itself, which address is it bound to, is the port
+  published to the right one. End with Build 8, the edge and the private network, in one
+  sentence. Say it with a timer, then type what you said.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Review</p>
+<h2>At the start of the next lesson</h2>
+</div>
+<p>The two lowest-scored questions above are asked again, without notes, before the next
+  lesson starts. They count as done at ¾ or better.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interchange</p>
+<h2>Where this comes back</h2>
+</div>
+<p>In 2.4 Postgres joins the <code>interchange</code> network with no published port. In 2.6
+  Compose creates the network for you and every service name becomes a DNS name. In Phase 5,
+  Kubernetes does the same at a larger scale: every pod has its own localhost, a Service is the
+  name that stays while pod IPs change, and an app bound to 127.0.0.1 fails its readiness probe
+  for exactly the reason in this lesson.</p>
+</section>
+
+<footer>
+<p>Sources: Docker documentation, "Networking overview", "Bridge network driver" (user-defined
+  bridges and DNS), "Port publishing and mapping" and "Packet filtering and firewalls" (Docker
+  and <code>ufw</code>; not tested here, because it needs root); nginx documentation,
+  <code>resolver</code> and <code>proxy_pass</code> with variables. Every other output comes from
+  real runs on 2 December 2026 on one laptop, shortened in places: Docker 29.9.2,
+  <code>interchange/reference:build7</code>, <code>nginx:1.30.6-alpine</code>. The laptop's Wi-Fi
+  address is replaced by 192.168.1.50; the 172.x addresses are Docker's own and will differ on
+  yours.</p>
+</footer>
+
+</div>
+</body>
+</html>

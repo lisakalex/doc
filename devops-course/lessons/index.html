@@ -209,10 +209,19 @@
 <span class="f">devops/p2-2-three-seconds-or-twenty-three.html</span>
 </span>
 </a>
+<a class="lrow" href="devops/p2-3-the-containers-own-localhost.html">
+<span class="no">2.3</span>
+<span class="body">
+<span class="t">The Container's Own Localhost</span>
+<span class="d">Container networking: the network namespace, eth0 and the docker0 bridge; what localhost means inside a container; the three parts of -p, and 127.0.0.1 against every address; an app bound to 127.0.0.1 (reset through docker-proxy, refused without it); Docker's DNS on networks you create and not on the default bridge; isolation between networks; reading bad address, refused, reset and timed out. Build 8: an nginx edge in front of an unpublished reference, and the stale-IP 502.</span>
+<span class="k">Inside a container, localhost is the container. Publish only the edge, on 127.0.0.1 unless someone outside needs it, and let containers find each other by name.</span>
+<span class="f">devops/p2-3-the-containers-own-localhost.html</span>
+</span>
+</a>
 </div>
 <div class="call">
 <h3>Next</h3>
-<p>Lesson 2.1 — ten containers, one image: layers, the writable layer and copy-on-write, then Build 6, <code>reference</code> in a container as its own user. Phase 2 starts on 23 Nov. Lesson 1.4's interview retake and review are still open.</p>
+<p>Lesson 2.2: the interview and the review. Then lesson 2.3, the container's own localhost: published ports, names between containers, and Build 8, an nginx edge in front of <code>reference</code>.</p>
 <p><a href="#road-ahead">See every lesson in the plan, all 37 →</a></p>
 </div>
 </section>
@@ -502,9 +511,9 @@
 <a class="prow done" href="devops/p1-5-the-file-root-left-behind.html"><span class="no">1.5</span><span class="pt">Users, groups and permissions<span class="pd">From below: the owner, group and mode your Ansible playbooks have been setting for years</span></span><span class="st">done</span></a>
 </div>
 <div class="pphase"><p class="ph"><span class="pn">P2</span> Containers, properly <span class="muted">· wks 7–10 · 23 Nov – 20 Dec · 36 h</span></p>
-<a class="prow now" href="devops/p2-1-ten-containers-one-image.html"><span class="no">2.1</span><span class="pt">Layers and copy-on-write<span class="pd">Why ten containers from one image do not use ten images of disk</span></span><span class="st">now</span></a>
-<a class="prow plan" href="devops/p2-2-three-seconds-or-twenty-three.html"><span class="no">2.2</span><span class="pt">The build cache and multi-stage builds<span class="pd">Instruction order on your Java/Maven stack; 632 MB down to 359 MB, 22.8 s down to 3.7 s</span></span><span class="st">next</span></a>
-<div class="prow plan"><span class="no">2.3</span><span class="pt">Container networking<span class="pd">Bridge, published ports, DNS between containers, and the service bound to localhost</span></span><span class="st">planned</span></div>
+<a class="prow done" href="devops/p2-1-ten-containers-one-image.html"><span class="no">2.1</span><span class="pt">Layers and copy-on-write<span class="pd">Why ten containers from one image do not use ten images of disk</span></span><span class="st">done</span></a>
+<a class="prow now" href="devops/p2-2-three-seconds-or-twenty-three.html"><span class="no">2.2</span><span class="pt">The build cache and multi-stage builds<span class="pd">Instruction order on your Java/Maven stack; 632 MB down to 359 MB, 22.8 s down to 3.7 s</span></span><span class="st">now</span></a>
+<a class="prow plan" href="devops/p2-3-the-containers-own-localhost.html"><span class="no">2.3</span><span class="pt">Container networking<span class="pd">Bridge, published ports, DNS between containers, and the service bound to localhost</span></span><span class="st">next</span></a>
 <div class="prow plan"><span class="no">2.4</span><span class="pt">Volumes<span class="pd">Named, bind and anonymous, and the Postgres trap that strands your data</span></span><span class="st">planned</span></div>
 <div class="prow plan"><span class="no">2.5</span><span class="pt">Registries and image provenance<span class="pd">JFrog again, one layer up: tags, digests, promotion</span></span><span class="st">planned</span></div>
 <div class="prow plan"><span class="no">2.6</span><span class="pt">Compose<span class="pd">Several services locally: your first system with more than one moving part</span></span><span class="st">planned</span></div>

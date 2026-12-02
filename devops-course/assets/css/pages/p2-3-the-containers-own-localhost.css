@@ -1,0 +1,63 @@
+/* lesson 2.3: container networking */
+.facts{display:flex;flex-wrap:wrap;gap:.5rem;}
+.fact{font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:500;padding:.22rem .55rem;border:1px solid var(--rule-strong);border-radius:4px;color:var(--ink-2);background:var(--surface);}
+ol.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;max-width:68ch;}
+ol.todo li{font-size:.94rem;color:var(--ink-2);}
+ol.todo .code{margin:.6rem 0;}
+h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}
+
+/* shared by the four diagrams */
+figure.host,figure.hops,figure.nets,figure.edge{font-family:"IBM Plex Mono",monospace;font-size:.72rem;line-height:1.4;color:var(--ink);}
+figure .cap{font-size:.64rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+figure small{display:block;font-size:.64rem;font-weight:400;color:var(--ink-2);}
+
+/* the laptop, two containers, the bridge */
+.host .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem;}
+.host .ctr{border:1px dashed var(--warn-rule);background:var(--warn-soft);border-radius:6px;padding:.65rem;display:flex;flex-direction:column;gap:.35rem;}
+.host .bit{border:1px solid var(--rule-strong);background:var(--surface);border-radius:4px;padding:.35rem .5rem;}
+.host .lo{border-color:var(--accent);font-weight:600;}
+.host .eth{background:var(--good-soft);border-color:var(--good-rule);}
+.host .bridge{background:var(--good-soft);border:1px solid var(--good-rule);border-radius:5px;padding:.5rem .65rem;text-align:center;}
+
+/* three points a published request passes */
+.hops .row{display:grid;grid-template-columns:5.5rem 1.25fr .95fr 1.2fr .6fr;gap:.45rem;align-items:stretch;}
+.hops .heads{font-size:.64rem;font-weight:600;color:var(--muted);}
+.hops .who{align-self:center;font-weight:600;}
+.hops .box{border:1px solid var(--rule-strong);background:var(--surface-2);border-radius:5px;padding:.4rem .5rem;overflow-wrap:anywhere;}
+.hops .no{background:var(--warn-soft);border:1px dashed var(--warn-rule);}
+.hops .yes{background:var(--good-soft);border-color:var(--good-rule);color:var(--good);font-weight:600;}
+.hops .bad{background:var(--stop-soft);border-color:var(--stop-rule);color:var(--stop);font-weight:600;}
+
+/* two networks side by side */
+figure.nets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem;}
+.nets .net{border:1px solid var(--rule-strong);border-radius:6px;padding:.7rem;display:flex;flex-direction:column;gap:.3rem;background:var(--paper);}
+.nets .step{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.4rem .55rem;}
+.nets .arr{text-align:center;color:var(--muted);font-size:.68rem;}
+.nets .dns{background:var(--accent-soft);border-color:var(--accent);}
+.nets .good{background:var(--good-soft);border-color:var(--good-rule);}
+.nets .bad{background:var(--stop-soft);border-color:var(--stop-rule);}
+
+/* Build 8: one published container in front of a private one */
+figure.edge{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,2.6fr);gap:.6rem;align-items:center;}
+.edge .box{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.5rem .6rem;font-weight:600;}
+.edge .door{background:var(--accent-soft);border-color:var(--accent);}
+.edge .inner{border:1px dashed var(--rule-strong);border-radius:6px;padding:.7rem;background:var(--paper);display:flex;flex-direction:column;gap:.45rem;}
+.edge .line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;align-items:center;}
+.edge .arr{text-align:center;color:var(--accent);}
+.edge .arr b{font-size:1.2rem;font-weight:400;display:block;line-height:1;}
+.edge .arr small{max-width:6.5rem;}
+
+@media (max-width:40rem){
+  .host .pair,figure.nets,figure.edge{grid-template-columns:minmax(0,1fr);}
+  .hops .heads{display:none;}
+  .hops .row{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:.7rem;border-bottom:1px solid var(--rule);}
+  .hops .row:last-child{border-bottom:none;padding-bottom:0;}
+  .hops .who{grid-column:1/-1;}
+  .hops .box::before{display:block;font-size:.62rem;font-weight:400;color:var(--muted);}
+  .hops .box:nth-child(2)::before{content:"1 · the laptop's port";}
+  .hops .box:nth-child(3)::before{content:"2 · container port";}
+  .hops .box:nth-child(4)::before{content:"3 · the app listens on";}
+  .hops .box:nth-child(5)::before{content:"result";}
+  figure.edge>.arr b{transform:rotate(90deg);}
+  .edge .arr small{max-width:none;}
+}
