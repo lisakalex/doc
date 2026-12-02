@@ -21,7 +21,7 @@
 <nav class="jump" aria-label="Lessons">
   <a href="#l0-1">0.1</a><a href="#l0-2">0.2</a><a href="#l0-3">0.3</a><a href="#l0-4">0.4</a><a href="#l0-5">0.5</a>
   <a href="#l1-1">1.1</a><a href="#l1-2">1.2</a><a href="#l1-3">1.3</a>
-  <a class="done" href="#l1-4">1.4</a><a class="done" href="#l1-5">1.5</a><a href="#l2-1">2.1</a><a href="#l2-2">2.2</a>
+  <a class="done" href="#l1-4">1.4</a><a class="done" href="#l1-5">1.5</a><a class="done" href="#l2-1">2.1</a><a href="#l2-2">2.2</a>
 </nav>
 </header>
 
@@ -229,7 +229,7 @@
 <article class="ia" id="l2-1">
 <div class="ia-head"><span class="no">2.1</span>
   <h3><a href="https://lisakalex.github.io/doc/devops-course/lessons/devops/p2-1-ten-containers-one-image.html">Ten Containers, One Image</a></h3>
-  <span class="chip imp">½ cold, 26 and 28 Nov, 1 Dec · retake Wed 2</span></div>
+  <span class="chip ok">done · ¾ cold, 2 Dec</span></div>
 <p class="prompt">"What's actually in a Docker image, and what happens on disk when you start ten containers from it?"</p>
 <div class="tw"><table class="cardtab"><thead><tr><th>Point</th><th>Because</th><th>Tool / proof</th></tr></thead><tbody>
 <tr><td>Read-only layers</td><td>One per build step that changes the filesystem, named by hash, shared between images</td><td><code>docker history</code></td></tr>
@@ -238,7 +238,7 @@
 <tr><td><code>RUN rm</code> doesn't shrink</td><td>A later layer only adds a whiteout; the file, or a secret, still ships</td><td><code>&amp;&amp;</code> in one RUN, <code>--mount=type=secret</code></td></tr>
 <tr><td>Container files die with it</td><td>The writable layer goes on <code>docker rm</code></td><td>volumes, logs to stdout</td></tr>
 </tbody></table></div>
-<details><summary>Model answer · try it cold first</summary><div class="answer">
+<details open><summary>Model answer</summary><div class="answer">
 <p>"An image is a stack of read-only layers, one for each build step that changes the filesystem. Each layer is named by its hash, so images built on the same base share those layers on disk. When a container starts, Docker adds one thin writable layer on top, and OverlayFS merges them into the container's root filesystem. Reads come from the top-most layer that has the file; the first write to a file from the image copies the whole file up into the writable layer. So ten containers from one image cost one copy of the image plus ten small writable layers. Two things follow that people get wrong. A <code>RUN rm</code> in a later line only adds a whiteout, so the file, or a secret, still ships and can be read back with <code>docker save</code>; you clean up in the same RUN, or pass secrets with a secret mount. And anything a container writes, logs included, lives in its writable layer and is deleted with the container, unless it goes to a volume or to stdout. In my project I put our Java service into an image on Temurin 21, running as a system user, UID 999, logging to stdout, with the heap at 75% of the container's memory limit."</p>
 </div></details>
 <ul class="short">
