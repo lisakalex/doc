@@ -158,6 +158,10 @@
     <span class="what"><span class="s done"><strong>In a container</strong></span>
       <span>The same jar in an image on <code>eclipse-temurin:21-jre</code>: UID 999, jar root-owned 644, logs to stdout, heap 384 MiB at <code>--memory 512m</code>. 9 layers, 359 MB; runs on <code>127.0.0.1:18081</code> beside the systemd service on 8081. Branch <code>phase2-build6</code>.</span></span>
     <span class="c">c1f1525</span></li>
+  <li><span class="b">7</span>
+    <span class="what"><span class="s done"><strong>Built inside Docker</strong></span>
+      <span>Two stages: Maven and the JDK build the jar, the final image has only the JRE and the jar. Allow-list <code>.dockerignore</code> at the root. Rebuild after a Java change 3.4 s, after a POM change 43.5 s; still 359 MB. Branch <code>phase2-build7</code>.</span></span>
+    <span class="c">13ae528</span></li>
 </ol>
 </section>
 
