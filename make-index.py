@@ -21,10 +21,7 @@ SKIP_DIRS = {".git", ".idea", ".jbeval", "assets", "css", "js", "img", "images",
 SKIP_FILES = {"index.html", "404.html"}  # root index is this page; 404 is not content
 
 OTHER_SITES = [
-    ("mkdocs-1", "https://lisakalex.github.io/mkdocs-1/"),
     ("chatik", "https://lisakalex.github.io/chatik/"),
-    ("gandon", "https://lisakalex.github.io/gandon/"),
-    ("cdn", "https://lisakalex.github.io/cdn/"),
 ]
 
 
