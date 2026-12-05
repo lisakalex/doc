@@ -291,6 +291,9 @@
 <p>"A container has its own network: its own localhost, its own address and its own ports. So a healthy log only proves the app started, not that anyone can reach it. I read the error first, because it says how far the request got. If the name doesn't resolve, the caller isn't on the same Docker network. If it's refused, nothing is listening on that port, often because it isn't published. If it's reset straight away, Docker's proxy accepted the connection and the app wasn't behind it, and the classic cause is an app bound to 127.0.0.1 inside the container. A timeout means the packets are dropped: different networks, or a firewall. Then I work from the inside out: does the app answer itself with docker exec, which address is it listening on, is the port published to the right container port, and does it answer from the host. In my project only an nginx container is published, on 127.0.0.1, and it calls the Java service by name over a private Docker network."</p>
 <p>The last sentence is Build 8. Say it only once you've built it.</p>
 </div></details>
+<ul class="short">
+<li><b>Why two Docker networks for one stack?</b> (2.3) Put the database on a backend network that only the app joins, so the public-facing container can't even resolve its name. A break-in at the web container then has to get through the app too.</li>
+</ul>
 </article>
 
 
