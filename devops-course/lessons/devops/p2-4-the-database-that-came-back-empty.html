@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Database That Came Back Empty</title>
+<link rel="icon" href="../../assets/img/favicon-lesson.svg">
+<link rel="stylesheet" href="../../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../../assets/css/lesson.css">
+<link rel="stylesheet" href="../../assets/css/pages/p2-4-the-database-that-came-back-empty.css">
+</head>
+<body>
+<div class="wrap">
+<header class="masthead">
+<p class="eyebrow">Phase 2 · Lesson 2.4 · AWS + DevOps course</p>
+<h1>The Database That Came Back Empty</h1>
+<p class="lede">You recreate a Postgres container to change one setting. It starts,
+  the log says <code>database system is ready to accept connections</code>, and every table is
+  gone. Nobody deleted anything. The data is still on the disk, in a volume that no container
+  uses any more, under a 64-character name nobody wrote down. This lesson is where a container's
+  data really lives, the three ways to give it a home that outlives the container, and how to
+  find the data again when that home was an accident.</p>
+<div class="facts">
+<span class="fact">~3 hours</span>
+<span class="fact">week 9</span>
+<span class="fact">laptop; Docker, no sudo</span>
+<span class="fact">Docker 29.9 · postgres 18.7 · nginx 1.30</span>
+</div>
+</header>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Review · lessons 2.3 and 1.1</p>
+<h2>Three questions first</h2>
+</div>
+<p>Answer them out loud, without notes. The third one is the start of this lesson.</p>
+<details><summary>A container's config says the database is at <code>localhost:5432</code>. Postgres runs in another container. The app gets "connection refused". Why, and what should the config say? (2.3)</summary><div class="answer"><p><strong><code>localhost</code> is the app's own container, and there's no Postgres in it.</strong> Put both on one network you created and use the database container's name and its own port, <code>db:5432</code>. No <code>-p</code> is needed for that.</p></div></details>
+<details><summary>A disk is full. You delete a 5 GB log file and <code>df</code> doesn't change. Why? (1.1)</summary><div class="answer"><p><strong>A process still has the file open, so the kernel keeps its blocks.</strong> Deleting removes the name, not the data. <code>lsof +L1</code> shows deleted files that are still open. The space comes back when that process closes the file or restarts.</p></div></details>
+<details><summary>You <code>docker rm</code> a container. What happens to a file it wrote to <code>/tmp</code>? (2.1)</summary><div class="answer"><p><strong>It's gone, with the container's writable layer.</strong> The image's layers are shared and read-only. Everything the container changes goes into its own top layer, and <code>docker rm</code> deletes that layer. Data that must outlive the container goes into a volume.</p></div></details>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">The mechanism</p>
+<h2>A volume is a directory that isn't part of the container</h2>
+</div>
+<p>From 2.1: a container sees the image's read-only layers with one writable layer on top, and
+  <code>docker rm</code> throws that top layer away. A <strong>mount</strong> puts a directory
+  from somewhere else over one path inside the container. Anything written below that path goes
+  to the directory, not to the writable layer, so it survives <code>docker rm</code>.</p>
+<p>There are three kinds, and they differ in only two things: where the directory is, and who
+  remembers its name.</p>
+<figure class="mounts" aria-label="Diagram: a container has image layers and a writable layer that docker rm deletes. Three of its paths are mounts. /var/lib/postgresql goes to a named volume in /var/lib/docker/volumes/n24-pgdata. /scratch goes to an anonymous volume with a 64-character name in the same place. /etc/nginx/conf.d goes to a folder you chose on the laptop.">
+  <div class="layers">
+    <div class="cap">inside the container</div>
+    <div class="layer">image layers<small>read-only, shared</small></div>
+    <div class="layer rw">writable layer<small>deleted by docker rm</small></div>
+  </div>
+  <div class="row heads"><div>a path in the container</div><div></div><div>is really a folder on the laptop's disk</div></div>
+  <div class="row"><div class="mp">/var/lib/postgresql</div><div class="arr">→</div><div class="dir">named volume<small>/var/lib/docker/volumes/<b>n24-pgdata</b>/_data</small></div></div>
+  <div class="row"><div class="mp">/scratch</div><div class="arr">→</div><div class="dir anon">anonymous volume<small>/var/lib/docker/volumes/<b>2317848482a1…</b>/_data</small></div></div>
+  <div class="row"><div class="mp">/etc/nginx/conf.d</div><div class="arr">→</div><div class="dir bind">bind mount<small>/home/you/interchange/infra/edge, a folder you chose</small></div></div>
+</figure>
+<div class="tw"><table>
+<thead><tr><th>Kind</th><th>You write</th><th>Lives in</th><th>Its name</th><th>Good for</th></tr></thead>
+<tbody>
+<tr><td>Named volume</td><td><code>-v n24-pgdata:/var/lib/postgresql</code></td><td>Docker's own folder</td><td>yours</td><td>databases and any data a service owns</td></tr>
+<tr><td>Anonymous volume</td><td><code>-v /scratch</code>, or nothing at all (see below)</td><td>Docker's own folder</td><td>64 random hex digits</td><td>scratch space you won't miss</td></tr>
+<tr><td>Bind mount</td><td><code>-v /home/you/conf:/etc/nginx/conf.d:ro</code></td><td>wherever you say</td><td>the path</td><td>config files and code you edit on the laptop</td></tr>
+</tbody></table></div>
+<p>How <code>-v</code> tells them apart: if the left side starts with <code>/</code> or
+  <code>.</code>, it's a bind mount. If it's a plain word, it's a named volume. If there's no left
+  side, it's anonymous.</p>
+<p>In the library: the container is a reading room that's cleared out when the reader leaves.
+  A volume is a locker in the basement. A named locker has your name on it. An anonymous locker
+  has only a long number, and when the room is cleared nobody remembers which locker was
+  yours.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">The trap</p>
+<h2>You get an anonymous volume without asking for one</h2>
+</div>
+<p>An image can say "this path holds data" with a <code>VOLUME</code> line in its Dockerfile.
+  The official Postgres image does:</p>
+<div class="code"><code>$ docker image inspect postgres:18.7-alpine -f '{{json .Config.Volumes}}'
+{"/var/lib/postgresql":{}}</code></div>
+<p>If you run it without a <code>-v</code> for that path, Docker doesn't refuse and doesn't
+  warn. It quietly creates an <strong>anonymous</strong> volume there. The database works, the
+  data persists across <code>docker restart</code>, and everything looks fine until somebody
+  recreates the container. I ran this on the laptop:</p>
+<div class="code"><code>$ docker run -d --name n24-db -e POSTGRES_PASSWORD=lab postgres:18.7-alpine
+$ docker exec n24-db psql -U postgres -c "create table orders(id int); insert into orders values (1),(2),(3);"
+$ docker exec n24-db psql -U postgres -tAc "select count(*) from orders"
+3
+$ docker inspect n24-db -f '{{range .Mounts}}{{.Type}} {{.Name}}{{end}}'
+volume 2317848482a1d404667c0f68a2356b7810ef91d8f97e601fc5e5361d16914c11   <span class="c"># nobody chose this</span>
+
+$ docker rm -f n24-db                                       <span class="c"># "recreate to change a setting"</span>
+$ docker run -d --name n24-db -e POSTGRES_PASSWORD=lab postgres:18.7-alpine
+$ docker exec n24-db psql -U postgres -tAc "select count(*) from orders"
+ERROR:  <span class="r">relation "orders" does not exist</span>
+$ docker inspect n24-db -f '{{range .Mounts}}{{.Name}}{{end}}'
+09e6aa72229f…                                               <span class="c"># a new, empty volume</span></code></div>
+<p>The old volume wasn't deleted. <code>docker rm</code> without <code>-v</code> leaves volumes
+  alone. It's just not attached to anything:</p>
+<div class="code"><code>$ docker volume ls -f dangling=true
+DRIVER    VOLUME NAME
+local     2317848482a1d404667c0f68a2356b7810ef91d8f97e601fc5e5361d16914c11
+$ docker system df -v | grep 2317848482a1
+2317848482a1d404…   0   40.91MB                             <span class="c"># 0 containers use it; 40.9 MB of database</span></code></div>
+<figure class="trap" aria-label="Diagram: four steps. Run 1 creates anonymous volume 2317 and writes three rows. docker rm leaves 2317 orphaned with the rows. Run 2 creates a second volume 09e6, empty, and the query fails. Mounting 2317 by its name brings the three rows back.">
+  <div class="row heads"><div></div><div>what you run</div><div>volume 2317…</div><div>volume 09e6…</div></div>
+  <div class="row"><div class="step">1 · run</div><div class="box">docker run postgres, no -v</div><div class="box full">created, attached<small>3 rows</small></div><div class="box none">doesn't exist</div></div>
+  <div class="row"><div class="step">2 · remove</div><div class="box">docker rm -f n24-db</div><div class="box orphan">orphaned, kept<small>3 rows, 40.9 MB</small></div><div class="box none">doesn't exist</div></div>
+  <div class="row"><div class="step">3 · run again</div><div class="box">docker run postgres, no -v</div><div class="box orphan">still orphaned</div><div class="box empty">created, attached<small>relation does not exist</small></div></div>
+  <div class="row"><div class="step">4 · recover</div><div class="box">-v 2317848482a1…:/var/lib/postgresql</div><div class="box full">attached again<small>count = 3</small></div><div class="box orphan">now the orphan</div></div>
+</figure>
+<p>Step 4 worked: I mounted the old volume by its long name, and <code>count(*)</code> said 3
+  again. So "the database came back empty" is usually not data loss. It's data you can't find,
+  and every recreate adds another 41 MB orphan.</p>
+<p><strong>The rule: any path an image declares as a <code>VOLUME</code> gets a named volume
+  from you.</strong> Check with <code>docker image inspect -f '{{json .Config.Volumes}}'</code>
+  before you run a stateful image for the first time.</p>
+<div class="call warn">
+<h3>Postgres 18 moved the path</h3>
+<p>Up to Postgres 17 the image's volume, and every tutorial, used
+  <code>/var/lib/postgresql/data</code>. From 18 it's <code>/var/lib/postgresql</code>, and the
+  data goes in a subfolder named after the version (<code>18/docker</code>), so a later
+  <code>pg_upgrade</code> can keep both versions on one mount. Copy an old command and Postgres 18
+  refuses to start:</p>
+<div class="code"><code>$ docker run -d --name n24-old -e POSTGRES_PASSWORD=lab -v n24-old:/var/lib/postgresql/data postgres:18.7-alpine
+$ docker ps -a --filter name=n24-old --format '{{.Status}}'
+Exited (1) 6 seconds ago
+$ docker logs n24-old
+Error: in 18+, these Docker images are configured to store database data in a
+       format which is compatible with "pg_ctlcluster" …
+       Counter to that, there appears to be PostgreSQL data in:
+         /var/lib/postgresql/data (unused mount/volume)</code></div>
+<p>That failure is loud, which is good. It also left an anonymous volume behind at
+  <code>/var/lib/postgresql</code>, because the image's own <code>VOLUME</code> was still
+  unmounted.</p>
+</div>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Cleaning up</p>
+<h2>Who removes which volumes</h2>
+</div>
+<p>Docker never removes a <strong>named</strong> volume unless you ask by name or say
+  "all". It removes anonymous ones more easily. Each row was tested:</p>
+<div class="tw"><table>
+<thead><tr><th>Command</th><th>Anonymous volumes</th><th>Named volumes</th></tr></thead>
+<tbody>
+<tr><td><code>docker rm NAME</code></td><td>kept, orphaned</td><td>kept</td></tr>
+<tr><td><code>docker rm -v NAME</code></td><td><strong>removed</strong></td><td>kept</td></tr>
+<tr><td><code>docker run --rm …</code></td><td><strong>removed</strong> when it exits</td><td>kept</td></tr>
+<tr><td><code>docker volume prune</code></td><td><strong>removed</strong> if unused</td><td>kept</td></tr>
+<tr><td><code>docker volume prune -a</code></td><td>removed if unused</td><td><strong>removed if unused</strong></td></tr>
+<tr><td><code>docker volume rm NAME</code></td><td colspan="2">removed, and refused while a container uses it</td></tr>
+</tbody></table></div>
+<div class="call warn">
+<h3>Read <code>prune</code> twice</h3>
+<p>"Unused" means "no container uses it right now", <strong>including stopped
+  ones</strong>. A database container that someone removed on Friday doesn't use its volume on
+  Monday. <code>docker volume prune</code> can't tell an orphaned scratch directory from the
+  only copy of a database you meant to recover. Look before you prune.</p>
+</div>
+<p>This is what the build agent at work showed in 2.1: <strong>41 volumes, 3 in use, 9.7 GB
+  reclaimable</strong>. Most of those are anonymous volumes left by containers that were
+  removed without <code>-v</code>. Probably all scratch. "Probably" is the problem.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Bind mounts</p>
+<h2>Your folder, the container's owner</h2>
+</div>
+<p>A bind mount puts a folder you chose into the container. Use it for files <em>you</em>
+  write, like Build 8's nginx config, mounted read-only with <code>:ro</code>. It behaves
+  differently from a volume in three ways.</p>
+<h3>1 · It hides what the image had there</h3>
+<p>An <strong>empty named volume</strong> is filled from the image the first time it's mounted.
+  A bind mount isn't. It covers the path, and whatever the image had there disappears from
+  view:</p>
+<div class="code"><code>$ docker run --rm -v n24-html:/usr/share/nginx/html nginx:1.30.6-alpine ls /usr/share/nginx/html
+50x.html
+index.html                                                  <span class="c"># copied into the new volume</span>
+$ docker run --rm -v "$PWD/empty":/usr/share/nginx/html nginx:1.30.6-alpine ls /usr/share/nginx/html
+                                                            <span class="c"># nothing: the folder covers the image's files</span></code></div>
+<h3>2 · The files belong to the container's user</h3>
+<p>Postgres runs as user <code>postgres</code>, number 70 in the Alpine image. Files it writes
+  into your folder are owned by 70, and you're 1000:</p>
+<div class="code"><code>$ docker run -d --name n24-bind -e POSTGRES_PASSWORD=lab -v "$PWD/n24-bind":/var/lib/postgresql postgres:18.7-alpine
+$ ls -ln n24-bind/18
+drwx------ 19 70 0 520 Dec  7 11:47 docker
+$ rm -rf n24-bind
+rm: cannot remove 'n24-bind/18/docker': <span class="r">Permission denied</span></code></div>
+<p>This is lesson 1.5 again: a file left behind by a user who isn't you. Without sudo, the
+  easiest way out is a container, which runs as root by default:
+  <code>docker run --rm -v "$PWD/n24-bind":/x alpine rm -rf /x/18</code>.</p>
+<h3>3 · <code>-v</code> invents missing folders, <code>--mount</code> refuses</h3>
+<div class="code"><code>$ docker run --rm -v "$PWD/typo":/x alpine true
+$ ls -ld typo
+drwxr-xr-x root root                                        <span class="c"># created, empty, owned by root</span>
+$ docker run --rm --mount type=bind,src="$PWD/typo2",dst=/x alpine true
+docker: Error response from daemon: invalid mount config for type "bind":
+<span class="r">bind source path does not exist</span></code></div>
+<p>A typo in a <code>-v</code> path gives you an empty config folder and a container that
+  starts with no config. <code>--mount</code> fails instead, which is what you want in a
+  script.</p>
+<p><strong>For a database, use a named volume, not a bind mount.</strong> Docker manages its
+  ownership, it's filled from the image, and you can't break it by tidying your home
+  folder.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">The method</p>
+<h2>"After the redeploy, the data is gone"</h2>
+</div>
+<p>Don't start a new container yet, and don't prune. Each new run without the right mount adds
+  another empty volume, and a prune can remove the one you need.</p>
+<div class="code"><code><span class="c"># 1. what is the new container using?  "volume <64 hex>" = anonymous, so that's the bug</span>
+docker inspect NAME -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{"\n"}}{{end}}'
+<span class="c"># 2. which volumes are attached to nothing, and how big are they?</span>
+docker volume ls -f dangling=true
+docker system df -v                       <span class="c"># the Local Volumes part; a database is tens of MB or more</span>
+<span class="c"># 3. look inside a candidate, read-only, without starting the database</span>
+docker run --rm -v VOLUME:/v:ro alpine ls -la /v /v/18/docker
+<span class="c"># 4. stop the new container, then start it on the old volume, under the same path</span>
+docker run -d --name NAME … -v VOLUME:/var/lib/postgresql postgres:18.7-alpine
+<span class="c"># 5. then give the data a real name: pg_dump from the recovered database, restore into a named volume</span></code></div>
+<p>Step 5 matters. A recovered anonymous volume is still anonymous. The next recreate without
+  that long name loses it again.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Lab</p>
+<h2>Six parts, five of them on your laptop</h2>
+</div>
+<p>Write your prediction down before each run. Everything is named <code>n24-…</code>, so
+  nothing of yours is touched. No <code>sudo</code>. Postgres takes about five seconds to start;
+  if <code>psql</code> says the server isn't ready, wait and run it again.</p>
+
+<h3>Part 1: the trap <span class="muted">· an anonymous volume you didn't ask for</span></h3>
+<div class="code"><code>docker image inspect postgres:18.7-alpine -f '{{json .Config.Volumes}}'
+docker run -d --name n24-db -e POSTGRES_PASSWORD=lab postgres:18.7-alpine
+docker exec n24-db psql -U postgres -c "create table orders(id int); insert into orders values (1),(2),(3);"
+docker inspect n24-db -f '{{range .Mounts}}{{.Type}} {{.Name}}{{end}}'
+docker rm -f n24-db
+docker run -d --name n24-db -e POSTGRES_PASSWORD=lab postgres:18.7-alpine
+docker exec n24-db psql -U postgres -tAc "select count(*) from orders"</code></div>
+<p>Predict the last line. Is the data deleted? Where is it?</p>
+
+<h3>Part 2: find it and get it back <span class="muted">· the method</span></h3>
+<div class="code"><code>docker volume ls -f dangling=true
+docker system df -v | grep -A20 'Local Volumes'
+OLD=…paste the long name from Part 1…
+docker run --rm -v $OLD:/v:ro alpine ls /v/18/docker
+NEW=$(docker inspect n24-db -f '{{range .Mounts}}{{.Name}}{{end}}')
+docker rm -f n24-db
+docker run -d --name n24-db -e POSTGRES_PASSWORD=lab -v $OLD:/var/lib/postgresql postgres:18.7-alpine
+docker exec n24-db psql -U postgres -tAc "select count(*) from orders"</code></div>
+<p>Predict the count. Then: which of your two volumes is the orphan now? (You probably have
+  orphaned volumes of your own from earlier work; leave those alone.)</p>
+
+<h3>Part 3: name it <span class="muted">· the fix</span></h3>
+<div class="code"><code>docker rm -f n24-db
+docker run -d --name n24-db -e POSTGRES_PASSWORD=lab -v n24-pgdata:/var/lib/postgresql postgres:18.7-alpine
+docker exec n24-db psql -U postgres -c "create table orders(id int); insert into orders values (1),(2),(3);"
+docker rm -f n24-db
+docker run -d --name n24-db -e POSTGRES_PASSWORD=lab -v n24-pgdata:/var/lib/postgresql postgres:18.7-alpine
+docker exec n24-db psql -U postgres -tAc "select count(*) from orders"
+docker volume inspect n24-pgdata -f '{{.Mountpoint}}'
+docker ps -s --filter name=n24-db --format '{{.Size}}'</code></div>
+<p>Predict the count and the size of the writable layer. Then try the Postgres 17 path on purpose:
+  <code>-v n24-old:/var/lib/postgresql/data</code>, with the name <code>n24-old</code>. What does
+  <code>docker logs</code> say, and how many volumes did that container get? Remove it with
+  <code>docker rm -fv n24-old</code> and <code>docker volume rm n24-old</code>: which of its two
+  volumes did <code>-v</code> remove?</p>
+
+<h3>Part 4: who removes what <span class="muted">· rm, rm -v, --rm, prune</span></h3>
+<div class="code"><code>docker run -d --name n24-v -v /scratch alpine sleep 60
+A=$(docker inspect n24-v -f '{{range .Mounts}}{{.Name}}{{end}}')
+docker rm -fv n24-v
+docker volume ls -q | grep -c $A
+docker run --rm -v /scratch -v n24-keep:/keep alpine sh -c 'echo x > /scratch/a; echo y > /keep/b'
+docker volume ls | grep n24
+docker volume create --label n24=1 n24-unused
+docker run --name n24-anon --mount type=volume,dst=/d,volume-label=n24=1 alpine true; docker rm n24-anon
+docker volume prune -f --filter label=n24=1
+docker volume ls -f label=n24=1</code></div>
+<p>Predict each count and list. Keep the <code>--filter</code> on the prune: without it, it
+  would remove your own orphaned volumes too.</p>
+
+<h3>Part 5: bind mounts <span class="muted">· hiding, ownership, typos</span></h3>
+<div class="code"><code>mkdir -p ~/n24 &amp;&amp; cd ~/n24 &amp;&amp; mkdir empty
+docker run --rm -v n24-html:/usr/share/nginx/html nginx:1.30.6-alpine ls /usr/share/nginx/html
+docker run --rm -v "$PWD/empty":/usr/share/nginx/html nginx:1.30.6-alpine ls /usr/share/nginx/html
+docker run -d --name n24-bind -e POSTGRES_PASSWORD=lab -v "$PWD/n24-bind":/var/lib/postgresql postgres:18.7-alpine
+sleep 6; ls -ln n24-bind/18; rm -rf n24-bind
+docker run --rm -v "$PWD/typo":/x alpine true; ls -ld typo
+docker run --rm --mount type=bind,src="$PWD/typo2",dst=/x alpine true</code></div>
+<p>Predict both <code>ls</code> outputs, the owner number and the <code>rm</code>. Then clean up,
+  using a container for the root-owned folders:</p>
+<div class="code"><code>docker rm -f n24-db n24-bind
+docker run --rm -v "$HOME/n24":/x alpine rm -rf /x/n24-bind /x/typo
+cd ~ &amp;&amp; rm -r ~/n24
+docker volume rm n24-pgdata n24-keep n24-unused n24-html $OLD $NEW</code></div>
+
+<h3>Part 6: your servers <span class="muted">· at work, look only</span></h3>
+<p>On a server that runs Docker: <code>docker volume ls -f dangling=true -q | wc -l</code> and
+  <code>docker system df</code>. For each database container, run
+  <code>docker inspect NAME -f '{{range .Mounts}}{{.Type}} {{.Name}} {{.Destination}}{{"\n"}}{{end}}'</code>:
+  is its data in a named volume, an anonymous one, or a bind mount? Is any image you run declaring
+  a <code>VOLUME</code> that nobody mounted? Change nothing, and don't prune. Leave out hostnames,
+  IP addresses, and volume or container names that name a customer or a project.</p>
+<p><strong>Done when:</strong> you can say, without notes, the three kinds of mount and how
+  <code>-v</code> tells them apart, why a Postgres container comes back empty, where the data
+  went and how you'd get it back, and which commands remove which volumes.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Check</p>
+<h2>Five questions</h2>
+</div>
+<p>Out loud first, and end each one with "because…" and the consequence.</p>
+<details><summary>A Postgres container was recreated during a deploy and came back with no tables. Nobody ran a delete. What happened, and how do you get the data back?</summary><div class="answer"><p><strong>The container was run without a volume for its data path, so Docker gave it an anonymous one, and the recreate got a new, empty anonymous volume.</strong> The image declares <code>VOLUME /var/lib/postgresql</code>, and <code>docker rm</code> without <code>-v</code> keeps volumes, so the old data is still there, orphaned. Find it with <code>docker volume ls -f dangling=true</code> and the sizes in <code>docker system df -v</code>, look inside read-only, start the database on that volume, then move it to a named volume so it can't happen again. Don't prune while you look.</p></div></details>
+<details><summary>What's the difference between <code>-v pgdata:/var/lib/postgresql</code> and <code>-v ./pgdata:/var/lib/postgresql</code>?</summary><div class="answer"><p><strong>The first is a named volume that Docker manages. The second is a bind mount of a folder in your current directory.</strong> A plain word is a volume name; a path is a bind mount. The volume is filled from the image when empty and lives under Docker's folder. The bind mount hides whatever the image had at that path, and its files are owned by the container's user, 70 for Postgres on Alpine, so you can't read or delete them as yourself. For a database, use the named volume.</p></div></details>
+<details><summary>A build agent has 41 volumes, 3 in use, and 9.7 GB reclaimable. Someone wants to run <code>docker volume prune -f</code> from cron every night. What do you say?</summary><div class="answer"><p><strong>Probably safe for the scratch volumes, and dangerous for anything that's only stopped or removed for a moment.</strong> "Unused" means no container uses it right now, so a database whose container was removed for a redeploy is fair game, and so is the orphan you'd need to recover data. Since Docker 23 plain prune only removes anonymous volumes, which limits the damage. But the real fix is upstream: run builds with <code>--rm</code> or <code>rm -v</code> so they don't leave orphans, give every data volume a name, and prune with a label filter or an age limit.</p></div></details>
+<details><summary>You upgrade a Compose file from <code>postgres:17</code> to <code>postgres:18</code>, keeping <code>pgdata:/var/lib/postgresql/data</code>. The container exits with code 1. Why, and is the data in danger?</summary><div class="answer"><p><strong>Postgres 18's image expects its volume at <code>/var/lib/postgresql</code>, with the data in a version-named subfolder, and refuses to start when it finds data at the old path.</strong> The data isn't touched; the entrypoint stops on purpose. And 17's data files can't be read by 18 anyway: a major upgrade needs <code>pg_upgrade</code> or a dump and restore. Keep the old container on 17, dump, start 18 on a new volume at the new path, restore.</p></div></details>
+<details><summary>Why does a config file belong in a bind mount, a database in a named volume, and a log in neither?</summary><div class="answer"><p><strong>Because each has a different owner and a different lifetime.</strong> You write the config and keep it in Git, so the container should see your file, read-only. The database is written by the container and must outlive it, so Docker should manage the directory and its ownership. A log goes to stdout, so <code>docker logs</code> and the platform collect it and rotate it; a log in a volume grows until the disk is full (1.1) and nobody ships it anywhere.</p></div></details>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Build 9 · Interchange</p>
+<h2>Postgres on the private network, its data in a named volume</h2>
+</div>
+<p>The brief's <code>status-api</code> reads orders from Postgres. Build 9 adds the database the
+  way it should run in a container: on Build 8's <code>interchange</code> network, with no
+  published port, its data in a volume with a name, and its password kept out of Git.</p>
+<figure class="db9" aria-label="Diagram: on the interchange network, a psql client calls db on port 5432 by name. db has no published port. db's data path /var/lib/postgresql is a named volume, interchange-pgdata, on the laptop's disk, and it survives docker rm.">
+  <div class="inner">
+    <div class="cap">network interchange</div>
+    <div class="line">
+      <div class="box">psql, a throwaway container<small>later: status-api</small></div>
+      <div class="arr"><b>→</b><small>db:5432, by name</small></div>
+      <div class="box">db<small>postgres:18.7-alpine, not published</small></div>
+    </div>
+  </div>
+  <div class="arr"><b>→</b><small>/var/lib/postgresql</small></div>
+  <div class="box vol">interchange-pgdata<small>named volume, survives docker rm</small></div>
+</figure>
+<ol class="todo">
+<li><strong>Branch:</strong> <code>git switch phase2-build8</code>, then
+  <code>git switch -c phase2-build9</code>.</li>
+<li><strong>The password, outside Git.</strong> Create <code>infra/db/db.env</code> with one
+  line, <code>POSTGRES_PASSWORD=</code> and a password you make up, and add
+  <code>infra/db/db.env</code> to <code>.gitignore</code> <em>before</em> you
+  <code>git add</code> anything. Check with <code>git status</code>: the file mustn't appear.
+  Commit an <code>infra/db/db.env.example</code> with the variable name and no value.</li>
+<li><strong>The volume and the database.</strong> Check the image's <code>VOLUME</code> first,
+  then:
+<div class="code"><code>docker volume create interchange-pgdata
+docker run -d --name db --network interchange --memory 512m --restart unless-stopped \
+  --env-file infra/db/db.env -e POSTGRES_DB=interchange \
+  -v interchange-pgdata:/var/lib/postgresql postgres:18.7-alpine</code></div>
+  Predict: what does <code>docker ps</code> show in the PORTS column?</li>
+<li><strong>Connect by name.</strong> From a throwaway container on the same network, create a
+  table and insert two orders:
+  <code>docker run --rm -it --network interchange --env-file infra/db/db.env postgres:18.7-alpine sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h db -U postgres interchange'</code>.</li>
+<li><strong>Break it on purpose.</strong> <code>docker rm -f db</code>, then run step 3's
+  <code>docker run</code> again. Predict the row count before you look. Then do the same
+  without the <code>-v</code> line, see the table missing, find the anonymous volume it got, and
+  remove that container and volume.</li>
+<li><strong>A backup you can read:</strong>
+  <code>docker exec db pg_dump -U postgres interchange &gt; /tmp/interchange.sql</code>. Read the
+  file. It's a backup because it doesn't depend on the volume, the image version or Docker. Don't
+  commit it.</li>
+<li><strong>Commit</strong> <code>infra/db/run.sh</code> with the commands from step 3 and a
+  comment for each flag's "because", plus <code>db.env.example</code> and the
+  <code>.gitignore</code> line.</li>
+</ol>
+<p><strong>Done when:</strong> the orders survive <code>docker rm -f db</code> and a new
+  <code>docker run</code>, <code>docker ps</code> shows no published port for <code>db</code>,
+  <code>git log -p</code> contains no password, and you have a readable
+  <code>pg_dump</code>. When I tested this, the named volume kept the 3 rows across the recreate,
+  and the database's writable layer was 64 bytes: all the data was in the volume.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interview answer · 60 seconds, spoken</p>
+<h2>"After a redeploy, the database container came back empty. What happened, and what do you do?"</h2>
+</div>
+<p>Mechanism first: a container's own files die with it, so data must live in a volume, and
+  the Postgres image declares one. Run it without naming that volume and Docker creates an
+  anonymous one, so a recreate gets a fresh, empty volume and the old one is left orphaned, not
+  deleted. Then the recovery, in order: don't prune and don't keep restarting, find the dangling
+  volume by size, look inside read-only, start the database on it, and move it to a named
+  volume. Then prevention: named volumes for every declared <code>VOLUME</code>, and a
+  <code>pg_dump</code> that doesn't depend on Docker at all. End with Build 9 in one sentence.
+  Say it with a timer, then type what you said.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Review</p>
+<h2>At the start of the next lesson</h2>
+</div>
+<p>The two lowest-scored questions above are asked again, without notes, before the next
+  lesson starts. They count as done at ¾ or better.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interchange</p>
+<h2>Where this comes back</h2>
+</div>
+<p>In 2.6 Compose creates named volumes for you, and <code>docker compose down -v</code> is the
+  command that deletes them, so you'll meet this lesson's trap with a friendlier face. In Phase 3
+  the database moves to RDS, where storage and backups are AWS's job and the question becomes
+  snapshots and retention. In Phase 5 Kubernetes gives a pod a PersistentVolumeClaim, and its
+  reclaim policy decides, the same way <code>docker rm -v</code> does here, whether deleting the
+  claim deletes the data.</p>
+</section>
+
+<footer>
+<p>Sources: Docker documentation, "Volumes", "Bind mounts" and <code>docker volume prune</code>
+  (anonymous only by default since Docker Engine 23); the official Postgres image's
+  documentation and its change for 18+ (docker-library/postgres pull request 1259, quoted in the
+  image's own error). Every other output comes from real runs on 7 December 2026 on one laptop,
+  shortened in places: Docker 29.9.2, <code>postgres:18.7-alpine</code> (the same image as
+  <code>18-alpine</code> that day), <code>nginx:1.30.6-alpine</code>. Volume IDs are random and
+  will differ on yours. The work figures are from the build agent seen in lesson 2.1.</p>
+</footer>
+
+</div>
+</body>
+</html>

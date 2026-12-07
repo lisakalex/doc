@@ -1,0 +1,63 @@
+/* lesson 2.4: volumes */
+.facts{display:flex;flex-wrap:wrap;gap:.5rem;}
+.fact{font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:500;padding:.22rem .55rem;border:1px solid var(--rule-strong);border-radius:4px;color:var(--ink-2);background:var(--surface);}
+ol.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;max-width:68ch;}
+ol.todo li{font-size:.94rem;color:var(--ink-2);}
+ol.todo .code{margin:.6rem 0;}
+h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}
+
+/* shared by the three diagrams */
+figure.mounts,figure.trap,figure.db9{font-family:"IBM Plex Mono",monospace;font-size:.72rem;line-height:1.4;color:var(--ink);}
+figure .cap{font-size:.64rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+figure small{display:block;font-size:.64rem;font-weight:400;color:var(--ink-2);}
+
+/* the container's layers, then three mounts, each a path going out to a folder */
+figure.mounts{display:flex;flex-direction:column;gap:.45rem;}
+.mounts .layers{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:.45rem;align-items:center;border:1px dashed var(--warn-rule);background:var(--warn-soft);border-radius:6px;padding:.55rem .65rem;margin-bottom:.3rem;}
+.mounts .layer{border:1px solid var(--rule-strong);background:var(--surface-2);border-radius:4px;padding:.3rem .5rem;}
+.mounts .rw{background:var(--stop-soft);border-color:var(--stop-rule);}
+.mounts .row{display:grid;grid-template-columns:minmax(0,1fr) 1.5rem minmax(0,1.6fr);gap:.45rem;align-items:center;}
+.mounts .heads{font-size:.64rem;font-weight:600;color:var(--muted);}
+.mounts .mp{border:1px solid var(--accent);background:var(--surface);border-radius:4px;padding:.4rem .5rem;font-weight:600;overflow-wrap:anywhere;}
+.mounts .arr{text-align:center;color:var(--accent);font-size:1rem;}
+.mounts .dir{border:1px solid var(--good-rule);background:var(--good-soft);border-radius:4px;padding:.3rem .5rem;overflow-wrap:anywhere;}
+.mounts .dir.anon{background:var(--surface);border-style:dashed;border-color:var(--warn-rule);}
+.mounts .dir.bind{background:var(--accent-soft);border-color:var(--accent);}
+
+/* the trap, step by step */
+figure.trap{display:flex;flex-direction:column;gap:.45rem;}
+.trap .row{display:grid;grid-template-columns:6.8rem minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:.45rem;align-items:stretch;}
+.trap .heads{font-size:.64rem;font-weight:600;color:var(--muted);}
+.trap .step{align-self:center;font-weight:600;}
+.trap .box{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.4rem .5rem;overflow-wrap:anywhere;}
+.trap .full{background:var(--good-soft);border-color:var(--good-rule);}
+.trap .empty{background:var(--stop-soft);border-color:var(--stop-rule);}
+.trap .orphan{background:var(--warn-soft);border:1px dashed var(--warn-rule);}
+.trap .none{border-style:dashed;color:var(--muted);background:var(--paper);}
+
+/* Build 9: db on the private network, its data in a named volume */
+figure.db9{display:grid;grid-template-columns:minmax(0,2.4fr) auto minmax(0,1fr);gap:.6rem;align-items:center;}
+.db9 .inner{border:1px dashed var(--rule-strong);border-radius:6px;padding:.7rem;background:var(--paper);display:flex;flex-direction:column;gap:.45rem;}
+.db9 .line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.5rem;align-items:center;}
+.db9 .box{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.5rem .6rem;font-weight:600;}
+.db9 .vol{background:var(--good-soft);border-color:var(--good-rule);}
+.db9 .arr{text-align:center;color:var(--accent);}
+.db9 .arr b{font-size:1.2rem;font-weight:400;display:block;line-height:1;}
+.db9 .arr small{max-width:6.5rem;}
+
+@media (max-width:40rem){
+  figure.db9{grid-template-columns:minmax(0,1fr);}
+  .mounts .layers{grid-template-columns:minmax(0,1fr);}
+  .mounts .heads{display:none;}
+  .mounts .row{grid-template-columns:minmax(0,1fr);gap:.2rem;padding-bottom:.4rem;}
+  .mounts .arr{transform:rotate(90deg);line-height:1;}
+  .db9>.arr b{transform:rotate(90deg);}
+  .db9 .arr small{max-width:none;}
+  .trap .heads{display:none;}
+  .trap .row{grid-template-columns:minmax(0,1fr);padding-bottom:.6rem;border-bottom:1px solid var(--rule);}
+  .trap .row:last-child{border-bottom:none;padding-bottom:0;}
+  .trap .box::before{display:block;font-size:.62rem;font-weight:400;color:var(--muted);}
+  .trap .box:nth-child(2)::before{content:"what you run";}
+  .trap .box:nth-child(3)::before{content:"volume 2317…";}
+  .trap .box:nth-child(4)::before{content:"volume 09e6…";}
+}
