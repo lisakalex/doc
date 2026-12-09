@@ -61,3 +61,15 @@ figure.edge{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,2.6fr
   figure.edge>.arr b{transform:rotate(90deg);}
   .edge .arr small{max-width:none;}
 }
+
+/* Part 5: two networks, the gate between them */
+figure.nets5{display:grid;grid-template-columns:minmax(0,1fr) 7.5rem minmax(0,1fr);gap:.6rem;align-items:center;font-family:"IBM Plex Mono",monospace;font-size:.72rem;line-height:1.45;color:var(--ink);}
+.nets5 .net{border:1px dashed var(--rule-strong);border-radius:6px;padding:.6rem;background:var(--paper);display:flex;flex-direction:column;gap:.45rem;height:100%;}
+.nets5 .cap{font-size:.64rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+.nets5 .ctr{border:1px solid var(--accent);border-radius:5px;background:var(--surface);padding:.5rem .6rem;display:flex;flex-direction:column;gap:.15rem;}
+.nets5 .ctr b{font-size:.8rem;}
+.nets5 small{display:block;font-size:.64rem;color:var(--ink-2);}
+.nets5 .gate{text-align:center;color:var(--stop);}
+.nets5 .gate b{font-size:1.4rem;display:block;line-height:1;}
+.nets5 figcaption{grid-column:1/-1;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:.86rem;}
+@media (max-width:40rem){figure.nets5{grid-template-columns:minmax(0,1fr);}}

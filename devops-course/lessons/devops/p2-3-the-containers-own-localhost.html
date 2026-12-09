@@ -308,11 +308,24 @@ docker run --rm --network n23-net alpine wget -T 5 -qO- http://localhost:8081/cu
   matter?</p>
 
 <h3>Part 5: two networks <span class="muted">· isolation</span></h3>
+<p>Two containers, on two networks you created. Nothing is published with <code>-p</code>, and
+  nothing needs to be: this is container to container, not through the laptop.</p>
+<figure class="nets5" aria-label="Two Docker networks: the server n23-ref on n23-net, the caller on n23-other, with Docker dropping traffic between them">
+  <div class="net"><span class="cap">network n23-net · 172.25.0.0/16</span>
+    <div class="ctr"><b>n23-ref</b> <small>the server, from Part 4</small>
+      <small>IP 172.25.0.2 · the app listens on 0.0.0.0:8081</small>
+      <small>no <code>-p</code>: nothing published to the laptop</small></div></div>
+  <div class="gate"><b>✕</b><small>Docker drops packets between networks, silently</small></div>
+  <div class="net"><span class="cap">network n23-other</span>
+    <div class="ctr"><b>alpine</b> <small>the caller, new for each command, removed by <code>--rm</code></small>
+      <small>runs <code>wget</code> once, waits up to 5 s (<code>-T 5</code>)</small></div></div>
+  <figcaption>The caller asks Docker's DNS (127.0.0.11) for <code>n23-ref</code>, which only knows the names on the caller's own networks. With the IP there is no lookup, so the packet does leave the caller.</figcaption>
+</figure>
 <div class="code"><code>docker network create n23-other
 IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' n23-ref); echo $IP
 docker run --rm --network n23-other alpine wget -T 5 -qO- http://n23-ref:8081/customers/C001
 docker run --rm --network n23-other alpine wget -T 5 -qO- http://$IP:8081/customers/C001</code></div>
-<p>Predict both errors. They're different: which one is DNS and which one is packets? Then clean
+<p>The caller calls the server twice: first by <b>name</b>, then by <b>IP</b>. Predict both errors. They're different: which one is DNS and which one is packets, and who answers, if anyone? Then clean
   up:</p>
 <div class="code"><code>docker rm -f n23-none n23-local n23-all n23-bound n23-wrong n23-ref
 docker network rm n23-net n23-other</code></div>
