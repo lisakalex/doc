@@ -431,6 +431,24 @@ docker run -d --name db --network interchange --memory 512m --restart unless-sto
   claim deletes the data.</p>
 </section>
 
+<section>
+<div class="sec-head">
+<p class="eyebrow">Read more</p>
+<h2>From the books on your shelf</h2>
+</div>
+<p>In order: the first one is the main read; the rest are short. The books are in <code>~/Documents/books/devops-lessons/</code>.</p>
+<div class="tw"><table>
+<thead><tr><th>Book</th><th>Section</th><th>Pages</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Oggl &amp; Kofler, <i>Docker: Practical Guide</i></td><td>3.5 Data Storage in Volumes; 3.6 Named Volumes</td><td class="num">PDF 100–112</td><td>The main read: this lesson's trap, an anonymous volume, then naming it</td></tr>
+<tr><td>Oggl &amp; Kofler</td><td>3.9.3 Managing Volumes; 3.9.5 Releasing Unused Space</td><td class="num">PDF 124–125</td><td><code>docker volume</code> commands, and what prune removes</td></tr>
+<tr><td><i>Mastering Docker</i> 4e</td><td>ch 4, Docker volumes</td><td class="num">145–149 (PDF 166–170)</td><td>Data across a recreate; <code>VOLUME</code> in a Dockerfile</td></tr>
+<tr><td>Agarwal, <i>Modern DevOps Practices</i> 2e</td><td>ch 2: Volumes; Bind mounts</td><td class="num">64–65</td><td>The three kinds, side by side</td></tr>
+<tr><td>Wojslaw, <i>The Linux DevOps Handbook</i></td><td>ch 9, Docker volumes and bind mounts</td><td class="num">194</td><td>One page: volumes vs bind mounts</td></tr>
+</tbody></table></div>
+<p class="note">Pages checked against the headings on 7 Dec. The books show Postgres at <code>/var/lib/postgresql/data</code>; Postgres 18 uses <code>/var/lib/postgresql</code>.</p>
+</section>
+
 <footer>
 <p>Sources: Docker documentation, "Volumes", "Bind mounts" and <code>docker volume prune</code>
   (anonymous only by default since Docker Engine 23); the official Postgres image's
