@@ -278,7 +278,7 @@
 <article class="ia" id="l2-3">
 <div class="ia-head"><span class="no">2.3</span>
   <h3><a href="https://lisakalex.github.io/doc/devops-course/lessons/devops/p2-3-the-containers-own-localhost.html">The Container's Own Localhost</a></h3>
-  <span class="chip">not yet · Thu 10 Dec</span></div>
+  <span class="chip">practised ¾ · cold Sat 12 Dec</span></div>
 <p class="prompt">"The container is running and its log looks healthy, but you can't reach the service. What do you check?"</p>
 <div class="tw"><table class="cardtab"><thead><tr><th>Point</th><th>Because</th><th>Tool / proof</th></tr></thead><tbody>
 <tr><td>Own network</td><td>Each container has its own localhost, address and ports; published traffic arrives at <code>eth0</code></td><td><code>--network container:NAME</code></td></tr>
@@ -292,6 +292,7 @@
 <p>The last sentence is Build 8. Say it only once you've built it.</p>
 </div></details>
 <ul class="short">
+<li><b>Can't reach a healthy container: what do you check, in one line?</b> (2.3) Follow the path: published where (<code>docker ps</code>), listening where inside (<code>netstat</code> in its namespace), same created network or not (<code>docker inspect</code>), and let the error say how far it got: bad address, refused, reset, timed out.</li>
 <li><b>Why two Docker networks for one stack?</b> (2.3) Put the database on a backend network that only the app joins, so the public-facing container can't even resolve its name. A break-in at the web container then has to get through the app too.</li>
 </ul>
 </article>
