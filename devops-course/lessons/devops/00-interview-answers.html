@@ -293,6 +293,7 @@
 </div></details>
 <ul class="short">
 <li><b>Can't reach a healthy container: what do you check, in one line?</b> (2.3) Follow the path: published where (<code>docker ps</code>), listening where inside (<code>netstat</code> in its namespace), same created network or not (<code>docker inspect</code>), and let the error say how far it got: bad address, refused, reset, timed out.</li>
+<li><b>Connection reset straight after <code>docker run</code>, in one line, for an interview?</b> (2.3, Build 8) docker-proxy accepts as soon as the port is published, but the app inside hasn't started listening yet, so the proxy has nothing to pass to and resets. Retry, or wait for a health check, before debugging.</li>
 <li><b>Why two Docker networks for one stack?</b> (2.3) Put the database on a backend network that only the app joins, so the public-facing container can't even resolve its name. A break-in at the web container then has to get through the app too.</li>
 </ul>
 </article>

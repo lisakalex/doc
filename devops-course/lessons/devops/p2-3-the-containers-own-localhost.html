@@ -392,10 +392,12 @@ docker network rm n23-net n23-other</code></div>
   mounted read-only at <code>/etc/nginx/conf.d/default.conf</code>. Get C001 through
   18080.</li>
 <li><strong>Break it.</strong> Remove <code>reference</code>, start
-  <code>docker run -d --name squat --network interchange alpine sleep 600</code> so that the old
+  <code>docker run -d --name squat --network interchange alpine sleep 3600</code> so that the old
   IP is taken, and run <code>reference</code> again. Predict what <code>edge</code> says, then
   read <code>docker logs edge</code>. Which IP is it calling? This is lesson 1.4's "dig shows the
-  new IP, the app uses the old one".</li>
+  new IP, the app uses the old one". (Docker gives each new container the <em>lowest free</em>
+  address on the network, so <code>squat</code> lands on the old IP only if that is the lowest gap:
+  check both with <code>docker inspect</code>. A short <code>sleep</code> exits and hands its address back.)</li>
 <li><strong>Fix it.</strong> nginx looked the name up once, when it started. Make it ask
   again:
 <div class="code"><code>server {
