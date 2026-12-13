@@ -21,7 +21,7 @@
 <nav class="jump" aria-label="Lessons">
   <a href="#l0-1">0.1</a><a href="#l0-2">0.2</a><a href="#l0-3">0.3</a><a href="#l0-4">0.4</a><a href="#l0-5">0.5</a>
   <a href="#l1-1">1.1</a><a href="#l1-2">1.2</a><a href="#l1-3">1.3</a>
-  <a class="done" href="#l1-4">1.4</a><a class="done" href="#l1-5">1.5</a><a class="done" href="#l2-1">2.1</a><a class="done" href="#l2-2">2.2</a><a href="#l2-3">2.3</a><a href="#l2-4">2.4</a>
+  <a class="done" href="#l1-4">1.4</a><a class="done" href="#l1-5">1.5</a><a class="done" href="#l2-1">2.1</a><a class="done" href="#l2-2">2.2</a><a href="#l2-3">2.3</a><a href="#l2-4">2.4</a><a href="#l2-5">2.5</a>
 </nav>
 </header>
 
@@ -317,6 +317,28 @@
 </div></details>
 <ul class="short">
 <li><b>Why did the database come back empty?</b> (2.4) It was run without a named volume, so a recreate got a new, empty anonymous volume; the old data is still there, orphaned, until someone prunes it.</li>
+</ul>
+</article>
+
+<!-- ============ 2.5 ============ -->
+<article class="ia" id="l2-5">
+<div class="ia-head"><span class="no">2.5</span>
+  <h3><a href="https://lisakalex.github.io/doc/devops-course/lessons/devops/p2-5-the-tag-that-moved.html">The Tag That Moved</a></h3>
+  <span class="chip">not yet · Fri 18 Dec</span></div>
+<p class="prompt">"Two servers run the same image tag and behave differently. What happened, and how do you stop it happening again?"</p>
+<div class="tw"><table class="cardtab"><thead><tr><th>Point</th><th>Because</th><th>Tool / proof</th></tr></thead><tbody>
+<tr><td>Tag against digest</td><td>A tag is a pointer anyone with push rights can move; the digest is the hash of the manifest, so it names one set of bytes</td><td><code>docker image inspect</code>, RepoDigests</td></tr>
+<tr><td>Why the servers differ</td><td><code>docker run</code> uses the image on disk; servers that pulled on different days hold different images under one tag</td><td><code>docker inspect NAME -f '{{.Image}}'</code> on each</td></tr>
+<tr><td>Prove it, no pull</td><td>A pull would overwrite the evidence</td><td>RepoDigests per server; <code>docker buildx imagetools inspect</code> for the registry</td></tr>
+<tr><td>Which commit</td><td>Labels in the config; inherited ones describe the base, not you</td><td><code>org.opencontainers.image.revision</code></td></tr>
+<tr><td>Prevent</td><td>Unique tags, immutable tags in the registry, deploy by digest, promote instead of rebuild</td><td>ECR tag immutability; <code>repo@sha256:…</code></td></tr>
+</tbody></table></div>
+<details><summary>Model answer · try it cold first</summary><div class="answer">
+<p>"A tag is just a pointer, and anyone with push rights can move it to a new image. The digest is a hash of the image's manifest, so it names exactly one set of bytes. Docker runs whatever is already on the server's disk and doesn't ask the registry again, so two servers that pulled the same tag on different days can be running different images. I'd prove it without pulling: on each server, the container's image ID and that image's RepoDigests, and if the digests differ, the revision label on each says which commit it was built from. To stop it: tag every build with its commit and never re-push a tag, turn on immutable tags in the registry, deploy by digest, and promote the tested image by copying its digest instead of rebuilding it. In my project the service is tagged with its commit, labelled with it, and runs from a digest out of its own registry."</p>
+<p>The last sentence is Build 10. Say it only once you've built it.</p>
+</div></details>
+<ul class="short">
+<li><b>Tag or digest, in one line?</b> (2.5) A tag is a name anyone can move to a new image; a digest is the hash of the image's manifest, so it can't change: deploy and promote by digest.</li>
 </ul>
 </article>
 

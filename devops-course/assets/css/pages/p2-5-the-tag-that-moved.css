@@ -1,0 +1,58 @@
+/* lesson 2.5: registries, tags and digests */
+.facts{display:flex;flex-wrap:wrap;gap:.5rem;}
+.fact{font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:500;padding:.22rem .55rem;border:1px solid var(--rule-strong);border-radius:4px;color:var(--ink-2);background:var(--surface);}
+ol.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;max-width:68ch;}
+ol.todo li{font-size:.94rem;color:var(--ink-2);}
+ol.todo .code{margin:.6rem 0;}
+h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}
+
+/* shared by the three diagrams */
+figure.anat,figure.moved,figure.b10{font-family:"IBM Plex Mono",monospace;font-size:.72rem;line-height:1.4;color:var(--ink);}
+figure .cap{font-size:.64rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+figure small{display:block;font-size:.64rem;font-weight:400;color:var(--ink-2);}
+figure .box{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.4rem .55rem;overflow-wrap:anywhere;}
+figure .arr{text-align:center;color:var(--accent);}
+figure .arr b{font-size:1.2rem;font-weight:400;display:block;line-height:1;}
+
+/* the anatomy: a tag pointing at a manifest, which lists a config and layers */
+figure.anat{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.8fr);gap:.6rem;align-items:center;}
+.anat .col{display:flex;flex-direction:column;gap:.4rem;}
+.anat .tag{border:1px dashed var(--warn-rule);background:var(--warn-soft);font-weight:600;}
+.anat .man{border-color:var(--good-rule);background:var(--good-soft);font-weight:600;}
+.anat .parts{display:flex;flex-direction:column;gap:.35rem;padding-left:1rem;border-left:2px solid var(--good-rule);margin-left:.6rem;}
+.anat .cfg{background:var(--accent-soft);border-color:var(--accent);}
+.anat .arr small{max-width:5rem;}
+
+/* the tag that moved: a timeline across the registry and two servers */
+figure.moved{display:flex;flex-direction:column;gap:.45rem;}
+.moved .row{display:grid;grid-template-columns:3rem minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:.45rem;align-items:stretch;}
+.moved .heads{font-size:.64rem;font-weight:600;color:var(--muted);}
+.moved .day{align-self:center;font-weight:600;}
+.moved .one{background:var(--accent-soft);border-color:var(--accent);}
+.moved .two{background:var(--warn-soft);border-color:var(--warn-rule);}
+.moved .none{border-style:dashed;color:var(--muted);background:var(--paper);}
+
+/* Build 10: commit to image to registry to digest to the running container */
+figure.b10{display:flex;flex-direction:column;gap:.7rem;}
+.b10 .line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.1fr);gap:.5rem;align-items:center;}
+.b10 .line:nth-child(2){grid-template-columns:minmax(0,.8fr) auto minmax(0,2fr) auto minmax(0,1fr);}
+.b10 .box{font-weight:600;}
+.b10 .reg{background:var(--good-soft);border-color:var(--good-rule);}
+.b10 .dig{background:var(--accent-soft);border-color:var(--accent);}
+.b10 .inner{border:1px dashed var(--rule-strong);border-radius:6px;padding:.6rem;background:var(--paper);display:flex;flex-direction:column;gap:.4rem;}
+.b10 .pair{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.4rem;align-items:center;}
+.b10 .arr small{max-width:6rem;}
+
+@media (max-width:40rem){
+  figure.anat{grid-template-columns:minmax(0,1fr);}
+  .anat>.arr b,.b10 .arr b{transform:rotate(90deg);}
+  .anat .arr small,.b10 .arr small{max-width:none;}
+  .b10 .line,.b10 .line:nth-child(2),.b10 .pair{grid-template-columns:minmax(0,1fr);}
+  .moved .heads{display:none;}
+  .moved .row{grid-template-columns:minmax(0,1fr);padding-bottom:.6rem;border-bottom:1px solid var(--rule);}
+  .moved .row:last-child{border-bottom:none;padding-bottom:0;}
+  .moved .box::before{display:block;font-size:.62rem;font-weight:400;color:var(--muted);}
+  .moved .box:nth-child(2)::before{content:"tag 1.0 in the registry";}
+  .moved .box:nth-child(3)::before{content:"server A";}
+  .moved .box:nth-child(4)::before{content:"server B";}
+}
