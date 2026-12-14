@@ -1,6 +1,10 @@
 /* Course progress: one board, summary first, then the stage grid, then the builds.
    Colours come from lesson.css tokens; the four stage states reuse good / warn / muted. */
 
+
+/* this page is a wide board: give the grid room on a desktop (prose stays at 65ch via lesson.css) */
+.wrap{max-width:80rem;}
+.stages td .s{align-items:flex-start;}
 .now{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1rem;}
 .now-card{background:var(--surface);border:1px solid var(--rule);border-left:4px solid var(--accent);
   border-radius:6px;padding:1rem 1.15rem;display:flex;flex-direction:column;gap:.35rem;min-width:0;}
