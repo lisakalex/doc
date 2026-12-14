@@ -7,7 +7,7 @@
 .rung .s{font-family:"IBM Plex Mono",monospace;font-size:.8rem;font-weight:600;color:var(--accent);padding-top:.1rem;}
 .rung p{font-size:.93rem;color:var(--ink-2);}
 .rung .who{font-family:"IBM Plex Mono",monospace;font-size:.66rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:.15rem;}
-ol.todo,ul.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;max-width:68ch;}
+ol.todo,ul.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;}
 ol.todo li,ul.todo li{font-size:.94rem;color:var(--ink-2);}
 h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}
 /* one mode string, split into its four fields */

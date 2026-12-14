@@ -15,7 +15,7 @@
 .ia-head h3 a{color:var(--ink);text-decoration-color:var(--rule-strong);text-underline-offset:.2em;}
 .ia-head .chip{margin-left:auto;}
 .prompt{font-family:Archivo,"IBM Plex Sans",sans-serif;font-size:1.08rem;font-weight:600;color:var(--ink);
-  border-left:3px solid var(--accent);padding:.15rem 0 .15rem .9rem;max-width:62ch;}
+  border-left:3px solid var(--accent);padding:.15rem 0 .15rem .9rem;}
 .cardtab td:first-child{font-weight:600;color:var(--ink);white-space:nowrap;}
 .cardtab td{color:var(--ink-2);}
 
@@ -24,8 +24,8 @@
 .ia summary::before{content:none;}
 .ia summary::after{content:"+";float:right;font-weight:600;}
 .ia details[open] summary::after{content:"−";}
-.ia .answer p{max-width:66ch;font-size:.97rem;line-height:1.66;color:var(--ink);}
+.ia .answer p{font-size:.97rem;line-height:1.66;color:var(--ink);}
 .short{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:.55rem;}
-.short li{font-size:.93rem;color:var(--ink-2);max-width:68ch;}
+.short li{font-size:.93rem;color:var(--ink-2);}
 .short li b{color:var(--ink);}
 .ia .note{font-size:.86rem;}

@@ -10,4 +10,4 @@ table.rungs{min-width:44rem;}
 .bits .o{background:var(--accent-soft);color:var(--accent-ink);}
 .bits .g{background:var(--good-soft);color:var(--good);}
 .bits .x{background:var(--warn-soft);color:var(--warn);}
-.note{font-size:.9rem;color:var(--muted);max-width:68ch;}
+.note{font-size:.9rem;color:var(--muted);}

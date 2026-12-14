@@ -1,7 +1,7 @@
 /* lesson 2.4: volumes */
 .facts{display:flex;flex-wrap:wrap;gap:.5rem;}
 .fact{font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:500;padding:.22rem .55rem;border:1px solid var(--rule-strong);border-radius:4px;color:var(--ink-2);background:var(--surface);}
-ol.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;max-width:68ch;}
+ol.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;}
 ol.todo li{font-size:.94rem;color:var(--ink-2);}
 ol.todo .code{margin:.6rem 0;}
 h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}

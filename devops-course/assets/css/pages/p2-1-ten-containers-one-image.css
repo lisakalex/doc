@@ -1,7 +1,7 @@
 /* lesson 2.1: ten containers, one image */
 .facts{display:flex;flex-wrap:wrap;gap:.5rem;}
 .fact{font-family:"IBM Plex Mono",monospace;font-size:.72rem;font-weight:500;padding:.22rem .55rem;border:1px solid var(--rule-strong);border-radius:4px;color:var(--ink-2);background:var(--surface);}
-ol.todo,ul.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;max-width:68ch;}
+ol.todo,ul.todo{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:.55rem;}
 ol.todo li,ul.todo li{font-size:.94rem;color:var(--ink-2);}
 h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}
 td.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap;}
