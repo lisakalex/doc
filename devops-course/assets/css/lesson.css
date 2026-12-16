@@ -51,7 +51,8 @@ p{margin:0;}
 strong{font-weight:600;color:var(--ink);}
 
 code,.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;}
-p code,li code,td code,.answer code,figcaption code{font-size:.87em;background:var(--surface-2);border:1px solid var(--rule);border-radius:4px;padding:.06em .34em;white-space:nowrap;}
+/* inline code wraps at spaces, so a long command in a sentence never widens the page */
+p code,li code,td code,.answer code,figcaption code{font-size:.87em;background:var(--surface-2);border:1px solid var(--rule);border-radius:4px;padding:.06em .34em;white-space:normal;overflow-wrap:break-word;}
 /* phone: long commands must wrap rather than push the page sideways */
 @media (max-width:30rem){p code,li code,td code,.answer code,figcaption code{white-space:normal;overflow-wrap:anywhere;}}
 
