@@ -1,0 +1,9 @@
+/* lesson 2.4, version 2: the guided walkthrough. Diagrams come from the version 1 sheet. */
+.parts{margin:0;padding-left:1.15rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:.3rem 1.5rem;font-size:.92rem;color:var(--ink-2);}
+.parts a{color:inherit;}
+.see{font-family:"IBM Plex Mono",monospace;font-size:.68rem;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--good);margin-bottom:-.5rem;}
+.run{font-family:"IBM Plex Mono",monospace;font-size:.68rem;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);margin-bottom:-.5rem;}
+.pause{border-top:1px dashed var(--rule-strong);padding-top:.7rem;font-size:.9rem;color:var(--muted);}
+ol.lines{margin:0;padding-left:1.3rem;display:flex;flex-direction:column;gap:.4rem;}
+ol.lines li{color:var(--ink-2);}
+h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}
