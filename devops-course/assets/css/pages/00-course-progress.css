@@ -59,3 +59,20 @@ table.stages{border-collapse:collapse;width:100%;min-width:44rem;font-size:.88re
   .builds li{grid-template-columns:2.6rem minmax(0,1fr);}
   .builds .c{grid-column:2;}
 }
+
+/* pace against the 23 Nov plan, written by assets/scripts/pace.py */
+.pace{--pc:var(--good);--pc-soft:var(--good-soft);--pc-rule:var(--good-rule);border:1px solid var(--pc-rule);border-left:4px solid var(--pc);background:var(--surface);border-radius:6px;padding:.8rem 1rem;margin-bottom:1rem;display:flex;flex-direction:column;gap:.6rem;}
+.pace.behind{--pc:var(--warn);--pc-soft:var(--warn-soft);--pc-rule:var(--warn-rule);}
+.pace.ahead{--pc:var(--accent);--pc-soft:var(--accent-soft);--pc-rule:var(--accent);}
+.pace-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4rem .8rem;}
+.pace-chip{font-family:"IBM Plex Mono",monospace;font-size:.78rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--pc);background:var(--pc-soft);border:1px solid var(--pc-rule);border-radius:4px;padding:.18rem .55rem;white-space:nowrap;}
+.pace-line{font-size:.92rem;color:var(--ink-2);}
+.pace-bar{position:relative;height:.9rem;border-radius:4px;background:var(--surface-2);border:1px solid var(--rule);overflow:hidden;}
+.pace-bar>div{position:absolute;top:0;bottom:0;left:0;}
+.pace-plan{background:repeating-linear-gradient(135deg,var(--rule-strong) 0 4px,transparent 4px 8px);opacity:.7;}
+.pace-done{background:var(--good);}
+.pace-part{background:var(--good-soft);border-left:1px solid var(--good-rule);}
+.pace-mark{width:2px;background:var(--ink);}
+.pace-key{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;font-family:"IBM Plex Mono",monospace;font-size:.68rem;color:var(--muted);font-variant-numeric:tabular-nums;}
+.pace-key i{display:inline-block;width:.7rem;height:.7rem;border-radius:2px;vertical-align:-1px;margin-right:.3rem;}
+.k-done{background:var(--good);} .k-part{background:var(--good-soft);border:1px solid var(--good-rule);} .k-plan{background:repeating-linear-gradient(135deg,var(--rule-strong) 0 3px,transparent 3px 6px);border:1px solid var(--rule-strong);}
