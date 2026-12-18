@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Tag That Moved · Walkthrough</title>
+<link rel="icon" href="../../assets/img/favicon-lesson.svg">
+<link rel="stylesheet" href="../../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../../assets/css/lesson.css">
+<link rel="stylesheet" href="../../assets/css/pages/p2-5-the-tag-that-moved.css">
+<link rel="stylesheet" href="../../assets/css/pages/p2-5-the-tag-that-moved-v2.css">
+</head>
+<body>
+<div class="wrap">
+<header class="masthead">
+<p class="eyebrow">Phase 2 · Lesson 2.5 · version 2, the walkthrough</p>
+<h1>The Tag That Moved</h1>
+<p class="lede">The same lesson as <a href="p2-5-the-tag-that-moved.html">version 1</a>, written
+  as a guided walkthrough. Two servers run <code>app:1.0</code>; one has the bug and the other
+  doesn't, and nobody deployed anything different. This page explains why, one idea at a time:
+  every command is taken apart piece by piece, and every run shows the output you'll see. There
+  are no questions until the end.</p>
+<div class="facts">
+<span class="fact">read one part at a time</span>
+<span class="fact">laptop; Docker, no sudo</span>
+<span class="fact">Docker 29.9 · registry 2 · buildx 0.38</span>
+</div>
+</header>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">How to use this page</p>
+<h2>One part, then stop</h2>
+</div>
+<p>Read a part. If anything in it is unclear, ask about it before you go on. Each part ends with a
+  dashed line: that's the place to stop. The lab and Build 10 at the bottom use only what the
+  parts explain, and every step there shows its expected output, so you check rather than
+  guess.</p>
+<ol class="parts">
+<li><a href="#p1">The four parts of an image name</a></li>
+<li><a href="#p2">What a registry stores</a></li>
+<li><a href="#p3">Image ID and digest: two hashes</a></li>
+<li><a href="#p4">The tag that moved</a></li>
+<li><a href="#p5">The old image stays: &lt;none&gt;</a></li>
+<li><a href="#p6">One tag, eight images: the index</a></li>
+<li><a href="#p7">Promote, don't rebuild</a></li>
+<li><a href="#p8">Labels: which commit is this?</a></li>
+<li><a href="#p9">The method, on one screen</a></li>
+<li><a href="#lab">The lab, with expected output</a></li>
+<li><a href="#build">Build 10, step by step</a></li>
+<li><a href="#check">Questions and the interview</a></li>
+</ol>
+</section>
+
+<section id="p1">
+<div class="sec-head">
+<p class="eyebrow">Part 1</p>
+<h2>The four parts of an image name</h2>
+</div>
+<p>Every image name you type is read by Docker in parts. Take the one the lab uses:</p>
+<div class="code"><code>localhost:5005/n25/app:1.0
+└─registry───┘ └repo─┘ └tag</code></div>
+<div class="tw"><table>
+<thead><tr><th>Part</th><th>What it is</th><th>Example</th><th>If you leave it out</th></tr></thead>
+<tbody>
+<tr><td>Registry</td><td>the server that stores images</td><td><code>localhost:5005</code>, <code>ghcr.io</code>, a JFrog host</td><td><code>docker.io</code> (Docker Hub)</td></tr>
+<tr><td>Repository</td><td>all the versions of one image</td><td><code>n25/app</code>, <code>library/alpine</code></td><td>(required)</td></tr>
+<tr><td>Tag</td><td>a <strong>name for one version</strong>, chosen by whoever pushed it</td><td><code>1.0</code>, <code>3.22</code>, <code>latest</code></td><td><code>latest</code></td></tr>
+<tr><td>Digest</td><td>a <strong>hash of the version's contents</strong>, computed, not chosen</td><td><code>@sha256:d880bf95…</code></td><td>(optional; when you give it, the tag is ignored)</td></tr>
+</tbody></table></div>
+<p>So <code>alpine:3.22</code> is really <code>docker.io/library/alpine:3.22</code>: Docker fills
+  in the registry and the <code>library/</code> folder that official images live in. And
+  <code>nginx</code> on its own means <code>docker.io/library/nginx:latest</code>.</p>
+<p>How does Docker know the first part is a registry and not a folder? It has a dot or a colon
+  in it (<code>ghcr.io</code>, <code>localhost:5005</code>), or it's the word
+  <code>localhost</code>. That's why the lab's images are named <code>localhost:5005/…</code>:
+  the name itself says where <code>docker push</code> sends them.</p>
+<p>The tag and the digest are the two ways to say <em>which version</em>. The rest of the lesson
+  is the difference between them: <strong>a tag is a label someone can move; a digest is a
+  fingerprint that can't change.</strong></p>
+<p class="pause">Stop here. Can you split <code>ghcr.io/team/api:2.3</code> into its parts? Then
+  Part 2.</p>
+</section>
+
+<section id="p2">
+<div class="sec-head">
+<p class="eyebrow">Part 2</p>
+<h2>What a registry stores</h2>
+</div>
+<p>A registry doesn't store an image as one file. When you push, it receives three kinds of
+  piece:</p>
+<ul>
+<li><strong>Layers.</strong> The files, one compressed tarball per Dockerfile step that changes
+  files (lesson 2.1). The lab's image has two: Alpine's base layer and the layer from
+  <code>RUN echo … &gt; /msg</code>.</li>
+<li><strong>The config.</strong> A small JSON file with the settings: <code>CMD</code>, the user,
+  environment variables, labels, and the list of layer hashes.</li>
+<li><strong>The manifest.</strong> A small JSON file that lists the config and the layers, each
+  by its hash. It's the table of contents.</li>
+</ul>
+<p>Each piece is stored under the <strong>sha256 hash of its own bytes</strong>. A hash is a
+  64-character fingerprint: the same bytes always give the same hash, and changing a single byte
+  gives a completely different one. The manifest's hash is the <strong>digest</strong>. And a
+  <strong>tag</strong> is just a pointer: "<code>1.0</code> means the manifest with this hash".</p>
+<figure class="anat" aria-label="Diagram: the tag 1.0 in repository n25/app points at manifest sha256:d880bf95. The manifest lists one config, sha256:12ab7575, which docker shows as the image ID, and two layers: the alpine base layer and the layer from the RUN step. The tag can be pointed at another manifest; the manifest's digest is a hash of its content and can't change.">
+  <div class="col">
+    <div class="cap">you type</div>
+    <div class="box tag">tag <b>1.0</b><small>a pointer; whoever pushes can move it</small></div>
+  </div>
+  <div class="arr"><b>→</b><small>points at</small></div>
+  <div class="col">
+    <div class="cap">the registry stores</div>
+    <div class="box man">manifest<small>digest <b>sha256:d880bf95…</b> = hash of this list</small></div>
+    <div class="parts">
+      <div class="box cfg">config<small>sha256:12ab7575… = the <b>image ID</b> docker shows</small></div>
+      <div class="box lay">layer: alpine base<small>sha256 of its bytes</small></div>
+      <div class="box lay">layer: RUN echo …<small>sha256 of its bytes</small></div>
+    </div>
+  </div>
+</figure>
+<p>Now follow a change through it. Edit one word in the Dockerfile and build again: the
+  <code>RUN</code> layer's bytes change, so its hash changes. The config lists that hash, so the
+  config changes. The manifest lists the config's hash, so the manifest changes, and so does the
+  digest. <strong>Change anything, and the digest changes. So a digest names exactly one set of
+  bytes, forever.</strong></p>
+<p>The tag is different: it's stored separately, as a name pointing at a digest, and a push
+  under the same name just points it somewhere new.</p>
+<p>In the library: the tag is a shelf label, "Docker, latest edition". The librarian can put a
+  different book behind that label tomorrow. The digest is the ISBN printed inside the book: it
+  names that edition and no other.</p>
+<p class="pause">Stop here. Clear on "manifest lists config and layers; its hash is the digest; a
+  tag points at a digest"? Then Part 3.</p>
+</section>
+
+<section id="p3">
+<div class="sec-head">
+<p class="eyebrow">Part 3</p>
+<h2>Image ID and digest: two different hashes</h2>
+</div>
+<p>This confuses everybody once. Docker shows you two sha256 hashes for one image, and they're
+  fingerprints of two different files from Part 2:</p>
+<div class="tw"><table>
+<thead><tr><th></th><th>Image ID</th><th>Digest</th></tr></thead>
+<tbody>
+<tr><td>Hash of</td><td>the <strong>config</strong></td><td>the <strong>manifest</strong></td></tr>
+<tr><td>Exists</td><td>as soon as you build</td><td>only once a registry has the image (after a push or a pull)</td></tr>
+<tr><td>Shown by</td><td><code>docker images</code>, the IMAGE ID column</td><td><code>docker push</code>, <code>docker images --digests</code>, <code>RepoDigests</code></td></tr>
+<tr><td>Use it for</td><td>this machine only</td><td>pulling and deploying anywhere: <code>repo@sha256:…</code></td></tr>
+</tbody></table></div>
+<p>You read both with one command:</p>
+<p class="run">Run</p>
+<div class="code"><code>docker image inspect localhost:5005/n25/app:1.0 -f '{{.Id}} {{.RepoDigests}}'</code></div>
+<ol class="lines">
+<li><code>docker image inspect NAME</code>: everything Docker knows about the image, as JSON.</li>
+<li><code>-f '…'</code>: print only what the template picks. <code>{{.Id}}</code> is the image
+  ID. <code>{{.RepoDigests}}</code> is the list of <em>registry name + digest</em> pairs this
+  image is known by.</li>
+</ol>
+<p class="see">You'll see, right after a build</p>
+<div class="code"><code>sha256:12ab7575151e28a94bf480c7b526384d8891b6fc0ec6e69df7bb9f6aab1811c7 []</code></div>
+<p>The ID exists. The list is empty, <code>[]</code>, because no registry has seen this image,
+  so there is no digest yet.</p>
+<p class="see">You'll see, after <code>docker push</code></p>
+<div class="code"><code>sha256:12ab7575151e28a9… [localhost:5005/n25/app@sha256:d880bf958abef0ce…]</code></div>
+<p>The ID is <strong>unchanged</strong>: the config didn't change. The list now has one entry,
+  and its hash is <strong>different</strong> from the ID, because it's the manifest's. It's the
+  same hash the push printed on its last line.</p>
+<p><strong>The rule:</strong> the image ID is a local name, good for <code>docker image rm</code>
+  on this laptop. The digest is the name that means the same thing on every machine that talks
+  to the registry, so that's the one you write into a deployment.</p>
+<p class="pause">Stop here. Can you say which file each hash fingerprints, and why the digest is
+  empty before a push? Then Part 4.</p>
+</section>
+
+<section id="p4">
+<div class="sec-head">
+<p class="eyebrow">Part 4</p>
+<h2>The tag that moved</h2>
+</div>
+<p>Here's the incident, step by step. On Monday version one is pushed as <code>1.0</code>. On
+  Wednesday someone changes one line, builds again, and pushes <strong>under the same tag</strong>.
+  Nothing stops them: a registry accepts that by default.</p>
+<div class="code"><code>$ docker push localhost:5005/n25/app:1.0                 <span class="c"># Monday. Dockerfile: echo "version one"</span>
+1.0: digest: sha256:d880bf958abef0ce…
+$ docker push localhost:5005/n25/app:1.0                 <span class="c"># Wednesday. Edited: echo "version two"</span>
+1.0: digest: sha256:122b1f8963941dcb…                     <span class="c"># the tag now points here</span>
+$ curl -s localhost:5005/v2/n25/app/tags/list
+{"name":"n25/app","tags":["1.0"]}                           <span class="c"># still one tag; both manifests are stored</span></code></div>
+<p>The <code>curl</code> line asks the registry directly, over its HTTP API, which tags the
+  repository has. <code>/v2/</code> is the API's version, not your image's. One tag, because the
+  second push moved it rather than adding one.</p>
+<p>Now two servers. Server A pulled <code>1.0</code> on Monday. Server B pulls it on Thursday.</p>
+<figure class="moved" aria-label="Diagram: a timeline. Monday: tag 1.0 points at d880, version one; server A pulls it. Wednesday: someone pushes a rebuild, and the tag now points at 122b, version two. Thursday: server B pulls 1.0 and gets 122b. Server A still runs d880 because docker run uses the copy on disk. Both run app:1.0 and they differ.">
+  <div class="row heads"><div></div><div>tag 1.0 in the registry</div><div>server A</div><div>server B</div></div>
+  <div class="row"><div class="day">Mon</div><div class="box one">→ d880…<small>version one</small></div><div class="box one">pulls 1.0<small>gets d880…</small></div><div class="box none">not yet</div></div>
+  <div class="row"><div class="day">Wed</div><div class="box two">→ 122b…<small>rebuilt, pushed under 1.0</small></div><div class="box one">still d880…<small>never asks again</small></div><div class="box none">not yet</div></div>
+  <div class="row"><div class="day">Thu</div><div class="box two">→ 122b…</div><div class="box one">runs d880…<small>"app:1.0"</small></div><div class="box two">pulls 1.0<small>gets 122b… "app:1.0"</small></div></div>
+</figure>
+<p>The key fact: <strong><code>docker run</code> doesn't ask the registry if the image is already
+  on disk.</strong> It only pulls when the name is missing locally. So server A keeps running
+  Monday's image for as long as it lives, while server B runs Wednesday's. Both say
+  <code>app:1.0</code>.</p>
+<div class="tw"><table>
+<thead><tr><th>Command</th><th>Talks to the registry?</th><th>Gets</th></tr></thead>
+<tbody>
+<tr><td><code>docker run app:1.0</code>, image already on disk</td><td>no</td><td>whatever <code>1.0</code> meant when this machine last pulled</td></tr>
+<tr><td><code>docker pull app:1.0</code></td><td>yes</td><td>whatever <code>1.0</code> means <em>now</em></td></tr>
+<tr><td><code>docker run app@sha256:d880…</code></td><td>only if that digest isn't on disk</td><td>always exactly version one</td></tr>
+</tbody></table></div>
+<p>It's the same shape as Build 8's stale IP: a name was looked up once and remembered, and the
+  thing behind the name changed.</p>
+<p><strong>The rule: deploy by digest, or by a tag nobody ever moves.</strong> Tag each build with
+  something unique, like its Git commit (<code>reference:8d790db</code>), never push the same tag
+  twice, and write the digest into the deployment. <code>latest</code> is the most-moved tag of
+  all, so never deploy it.</p>
+<p class="pause">Stop here. Clear on why server A never notices? Then Part 5.</p>
+</section>
+
+<section id="p5">
+<div class="sec-head">
+<p class="eyebrow">Part 5</p>
+<h2>The old image stays: <code>&lt;none&gt;</code></h2>
+</div>
+<p>When a tag moves on <em>your</em> machine, because you built or pulled under a name that
+  already existed, the old image doesn't disappear. It loses its tag and stays on disk. Plain
+  <code>docker image ls</code> hides it; <code>-a</code> (all) shows it:</p>
+<div class="code"><code>$ docker image ls -a --digests localhost:5005/n25/app
+REPOSITORY               TAG      DIGEST           IMAGE ID
+localhost:5005/n25/app   1.0      sha256:122b1f…   b28829b96241   <span class="c"># version two: has the tag now</span>
+localhost:5005/n25/app   &lt;none&gt;   sha256:d880bf…   12ab7575151e   <span class="c"># version one: tag gone, still here</span></code></div>
+<p>Two things follow from that:</p>
+<ul>
+<li><strong>The old image can still be reached by its digest.</strong> It has no tag, but
+  Docker remembers which registry digest it is. So
+  <code>docker run localhost:5005/n25/app@sha256:d880…</code> runs it without asking the
+  registry, and <code>docker tag localhost:5005/n25/app@sha256:d880… localhost:5005/n25/app:1.0</code>
+  puts the old tag back on it locally. The lab uses that to play server A.</li>
+<li><strong>Moved tags are where disk space goes.</strong> Every rebuild under the same name
+  leaves a <code>&lt;none&gt;</code> image behind. That's most of what <code>docker system df</code>
+  called reclaimable on the build server in lesson 2.4: 145 images, 8 in use, 17 GB.</li>
+</ul>
+<p class="pause">Stop here. If "a moved tag leaves a <code>&lt;none&gt;</code> image, and its
+  digest still reaches it" is clear, go on.</p>
+</section>
+
+<section id="p6">
+<div class="sec-head">
+<p class="eyebrow">Part 6</p>
+<h2>One tag, eight images: the index</h2>
+</div>
+<p>Official images are built for many kinds of CPU: Intel and AMD (<code>amd64</code>), ARM
+  (<code>arm64</code>, as in Macs and Graviton servers), and others. One tag can't point at eight
+  manifests, so it points at an <strong>index</strong>: one more small JSON list, this time a
+  list of manifests, one per platform. Your Docker reads the index and pulls the manifest for its
+  own CPU.</p>
+<div class="code"><code>tag alpine:3.22
+  → index    sha256:49340b34…        <span class="c"># the same on every machine</span>
+       → manifest for linux/amd64    sha256:9db29348…   <span class="c"># your laptop pulls this one</span>
+       → manifest for linux/arm64    sha256:…
+       → … six more platforms</code></div>
+<p>You can read the index without pulling anything:</p>
+<p class="run">Run</p>
+<div class="code"><code>docker buildx imagetools inspect alpine:3.22 | head -4</code></div>
+<ol class="lines">
+<li><code>docker buildx imagetools inspect</code>: ask the <strong>registry</strong> what a name
+  points at. It reads the index and manifests over the network and changes nothing on your
+  machine. <code>buildx</code> is Docker's build plugin; <code>imagetools</code> is its set of
+  registry tools.</li>
+<li><code>| head -4</code>: only the first four lines.</li>
+</ol>
+<p class="see">You'll see</p>
+<div class="code"><code>Name:      docker.io/library/alpine:3.22
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f</code></div>
+<p><code>MediaType</code> says what kind of document the tag points at: <code>index</code>. The
+  <code>Digest</code> is the index's hash. (The fourth line is blank.)</p>
+<p>Which one do you pin? <strong>The index digest.</strong> It's the one
+  <code>RepoDigests</code> shows after a pull, and it means the same thing on an Intel server
+  and an ARM laptop: each still gets the right manifest for its CPU, and none of them can
+  change. A single platform's manifest digest would pin one CPU type only.</p>
+<p class="pause">Stop here. Clear on "a tag can point at an index, which lists one manifest per
+  CPU"? Then Part 7.</p>
+</section>
+
+<section id="p7">
+<div class="sec-head">
+<p class="eyebrow">Part 7 · lesson 0.1 again</p>
+<h2>Promote, don't rebuild</h2>
+</div>
+<p>Lesson 0.1 with jars: build once, test it, then copy <em>those exact bytes</em> to the release
+  repository. With images, promotion is giving the tested manifest a new name and pushing it:</p>
+<p class="run">Run</p>
+<div class="code"><code>docker tag  localhost:5005/n25/app:1.0 localhost:5005/n25/prod/app:1.0
+docker push localhost:5005/n25/prod/app:1.0</code></div>
+<ol class="lines">
+<li><code>docker tag OLD NEW</code>: give the image a second name. Nothing is copied or rebuilt;
+  both names point at the same image ID.</li>
+<li><code>n25/prod/app</code> is a different repository in the same registry: the "prod" one.</li>
+<li><code>docker push</code>: the registry checks each layer by its hash and finds it already
+  has them.</li>
+</ol>
+<p class="see">You'll see</p>
+<div class="code"><code>The push refers to repository [localhost:5005/n25/prod/app]
+9dcdb887c4fe: Mounted from n25/app          <span class="c"># no upload: the registry already has this layer</span>
+fdc5834cb53a: Mounted from n25/app
+1.0: digest: sha256:122b1f8963941dcb…        <span class="c"># the same digest as the tested image</span></code></div>
+<p>"Mounted from" means the registry linked the layer from the other repository instead of
+  receiving it again. The digest is <strong>identical</strong>, which is your proof that prod has
+  exactly what was tested.</p>
+<p>Now the alternative, rebuilding the same Dockerfile:</p>
+<div class="code"><code>docker build --no-cache -t localhost:5005/n25/app:1.0-rebuilt ~/n25/v2
+docker push localhost:5005/n25/app:1.0-rebuilt</code></div>
+<p><code>--no-cache</code> runs every step again instead of reusing the cached layers, the way a
+  fresh CI machine would.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>fdc5834cb53a: Layer already exists         <span class="c"># Alpine's base: the same bytes</span>
+ee51aca63477: Pushed                       <span class="c"># the RUN layer: new bytes</span>
+1.0-rebuilt: digest: sha256:ebcafbf6211f3c20…   <span class="c"># a different digest</span></code></div>
+<p>The same Dockerfile, the same text in <code>/msg</code>, but a <strong>new digest</strong>. The
+  new layer has new file timestamps, so its bytes differ, so every hash above it differs. A real
+  rebuild can also pick up a newer base image or dependency.</p>
+<div class="tw"><table>
+<thead><tr><th></th><th>Promote (tag + push)</th><th>Rebuild from the same commit</th></tr></thead>
+<tbody>
+<tr><td>Digest</td><td>identical, so you can prove it</td><td>new</td></tr>
+<tr><td>Bytes uploaded</td><td>none (<code>Mounted from</code>)</td><td>the changed layers</td></tr>
+<tr><td>What was tested</td><td>this</td><td>something else that looks the same</td></tr>
+</tbody></table></div>
+<p>At work you do this in JFrog with "promote build" or a copy between Docker repositories. The
+  check is the same as for jars: compare the checksum, here the digest, on both sides.</p>
+<p class="pause">Stop here. Clear on why the promoted digest matches and the rebuilt one doesn't?
+  Then Part 8.</p>
+</section>
+
+<section id="p8">
+<div class="sec-head">
+<p class="eyebrow">Part 8</p>
+<h2>Labels: which commit is this?</h2>
+</div>
+<p>A digest proves <em>which bytes</em>. It doesn't say <em>where they came from</em>. For that,
+  an image carries <strong>labels</strong>: key=value notes stored in its config. The Open
+  Container Initiative (OCI), which wrote the image standard, agreed on standard keys. The two
+  that matter here:</p>
+<div class="tw"><table>
+<thead><tr><th>Label</th><th>Means</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td><code>org.opencontainers.image.revision</code></td><td>the commit it was built from</td><td><code>8d790db</code></td></tr>
+<tr><td><code>org.opencontainers.image.source</code></td><td>the repository that commit is in</td><td><code>https://github.com/lisakalex/interchange</code></td></tr>
+</tbody></table></div>
+<p><strong>Labels are inherited</strong> from the base image, because <code>FROM</code> copies the
+  base's config, labels included. That can mislead. Build 7's image:</p>
+<p class="run">Run</p>
+<div class="code"><code>docker image inspect interchange/reference:build7 -f '{{json .Config.Labels}}'</code></div>
+<p><code>.Config.Labels</code> is the labels map in the config; <code>json</code> prints it
+  as JSON.</p>
+<p class="see">You'll see (shortened)</p>
+<div class="code"><code>{"org.opencontainers.image.created":"2026-11-06T10:28:50…",   <span class="c"># a month before you built it</span>
+ "org.opencontainers.image.description":"The Ubuntu container image maintained by Canonical…",
+ "org.opencontainers.image.title":"ubuntu",                     <span class="c"># it isn't</span>
+ "org.opencontainers.image.version":"26.04"}</code></div>
+<p>You set none of these. They came from <code>eclipse-temurin:21-jre</code>, which got them
+  from Ubuntu. Your image says nothing about itself. You fix that by setting your own label at
+  build time; a later label with the same key replaces the inherited one. Two ways:</p>
+<div class="code"><code><span class="c"># on the command line: the lab does this</span>
+docker build --label org.opencontainers.image.revision=$(git rev-parse --short HEAD) …
+
+<span class="c"># in the Dockerfile: Build 10 does this, at the very end of the last stage</span>
+ARG REVISION=unknown
+LABEL org.opencontainers.image.revision=$REVISION \
+      org.opencontainers.image.source=https://github.com/lisakalex/interchange
+<span class="c"># built with: docker build --build-arg REVISION=$(git rev-parse --short HEAD) …</span></code></div>
+<ol class="lines">
+<li><code>$(git rev-parse --short HEAD)</code>: the shell runs this first and puts the result in
+  the command. <code>git rev-parse HEAD</code> prints the current commit's hash;
+  <code>--short</code> cuts it to 7 characters, like <code>8d790db</code>.</li>
+<li><code>ARG REVISION=unknown</code>: a build-time variable, <code>unknown</code> if nobody
+  passes one. <code>--build-arg REVISION=…</code> passes one.</li>
+<li><strong>At the end</strong>, because a new commit changes the label's value, and (lesson 2.2)
+  a changed step invalidates the cache for every step after it. Last means nothing gets
+  rebuilt because of it.</li>
+</ol>
+<p>Then "which commit is running?" is three lookups, and every step is a hash:</p>
+<div class="code"><code>docker inspect CONTAINER -f '{{.Config.Image}}'         <span class="c"># 1. what it was started from: a digest, if you deployed by digest</span>
+docker image inspect DIGEST -f '{{index .Config.Labels "org.opencontainers.image.revision"}}'   <span class="c"># 2. the commit</span>
+git show --stat COMMIT                                     <span class="c"># 3. the code</span></code></div>
+<p><code>{{index .Config.Labels "…"}}</code> picks one entry from the labels map by its key,
+  because the key has dots in it and can't be written as <code>.Config.Labels.org…</code>.</p>
+<p>Two later steps build on this and aren't in this lesson's lab: <strong>signing</strong> (cosign
+  signs a digest, and a cluster can refuse unsigned images) and <strong>SBOMs and
+  attestations</strong> (a list of every package inside, attached to the image). Both only work
+  once you deploy by digest.</p>
+<p class="pause">Stop here. Clear on where Build 7's labels came from, and how to add your own?
+  Then Part 9.</p>
+</section>
+
+<section id="p9">
+<div class="sec-head">
+<p class="eyebrow">Part 9 · the method</p>
+<h2>"Two servers, same tag, different behaviour"</h2>
+</div>
+<p>Everything above, as the order you'd work in. <strong>Don't pull anything first:</strong> a
+  pull moves the tag on that server and overwrites your evidence.</p>
+<div class="code"><code><span class="c"># 1. on each server: which name was the container started from, and which image ID does it run?</span>
+docker inspect NAME -f '{{.Config.Image}}  {{.Image}}'
+<span class="c"># 2. on each server: which digest is that image known by?           (Part 3)</span>
+docker image inspect IMAGE_ID -f '{{.RepoDigests}}'
+<span class="c"># 3. what does the tag point at in the registry right now? No pull.  (Part 6)</span>
+docker buildx imagetools inspect REGISTRY/REPO:TAG
+<span class="c"># 4. if the digests differ: which commit is each one?                (Part 8)</span>
+docker image inspect IMAGE_ID -f '{{json .Config.Labels}}'
+<span class="c"># 5. fix the process, not the server                                (Parts 4, 7)</span></code></div>
+<p>Step 5 is four habits: a unique tag per build (the commit), never push a tag twice, deploy by
+  digest, promote by copying the digest. Plus one setting that enforces the second habit: ECR
+  calls it <strong>tag immutability</strong>, and JFrog repositories can refuse to overwrite an
+  existing tag. With it on, Wednesday's push in Part 4 fails instead of moving the tag.</p>
+<p class="pause">That's the whole lesson. Next: the lab, which runs Parts 1–8 on your laptop.</p>
+</section>
+
+<section id="lab">
+<div class="sec-head">
+<p class="eyebrow">Lab</p>
+<h2>Six parts, with expected output</h2>
+</div>
+<p>Everything is named <code>n25-…</code> and the lab registry listens on
+  <code>127.0.0.1:5005</code>, so nothing of yours is touched. No <code>sudo</code>. Each lab part
+  says which walkthrough part explains it. The outputs below are from a real run on this laptop
+  on 18 December. Your digests may well be the same, because the build reuses the cached
+  layers; image IDs and digests of anything built with <code>--no-cache</code> or a new label
+  will differ.</p>
+
+<h3>Lab 1: a registry of your own <span class="muted">· walkthrough Parts 1–3</span></h3>
+<div class="code"><code>docker run -d --name n25-registry -p 127.0.0.1:5005:5000 registry:2
+mkdir -p ~/n25/v1 ~/n25/v2
+printf 'FROM alpine:3.22\nRUN echo "version one" &gt; /msg\nCMD cat /msg\n' &gt; ~/n25/v1/Dockerfile
+printf 'FROM alpine:3.22\nRUN echo "version two" &gt; /msg\nCMD cat /msg\n' &gt; ~/n25/v2/Dockerfile
+docker build -t localhost:5005/n25/app:1.0 ~/n25/v1
+docker image inspect localhost:5005/n25/app:1.0 -f '{{.Id}} {{.RepoDigests}}'
+docker push localhost:5005/n25/app:1.0
+docker image inspect localhost:5005/n25/app:1.0 -f '{{.Id}} {{.RepoDigests}}'</code></div>
+<div class="tw"><table>
+<thead><tr><th>Line</th><th>Does</th><th>Because</th></tr></thead>
+<tbody>
+<tr><td><code>docker run … registry:2</code></td><td>starts Docker's own registry server</td><td>a registry you can push to and break things in</td></tr>
+<tr><td><code>-p 127.0.0.1:5005:5000</code></td><td>laptop port 5005, loopback only, to the registry's port 5000</td><td>only your laptop can reach it; Docker trusts <code>localhost</code> registries without HTTPS</td></tr>
+<tr><td><code>mkdir -p ~/n25/v1 ~/n25/v2</code></td><td>two folders, one per version</td><td><code>-p</code> creates <code>~/n25</code> too</td></tr>
+<tr><td><code>printf '…\n…' &gt; …/Dockerfile</code></td><td>writes a three-line Dockerfile; <code>\n</code> becomes a new line</td><td>the two versions differ in one word</td></tr>
+<tr><td><code>docker build -t localhost:5005/n25/app:1.0 ~/n25/v1</code></td><td>builds version one, named for the lab registry</td><td>the registry part of the name is where <code>push</code> sends it (Part 1)</td></tr>
+<tr><td><code>docker image inspect …</code></td><td>prints the image ID and the digest list</td><td>once before the push, once after (Part 3)</td></tr>
+<tr><td><code>docker push …</code></td><td>uploads layers, config and manifest</td><td>now a registry has it, so there's a digest</td></tr>
+</tbody></table></div>
+<p class="see">You'll see</p>
+<ol class="lines">
+<li>A container ID: the registry is running. Its image declares <code>VOLUME /var/lib/registry</code>,
+  so it also got an anonymous volume (lesson 2.4). The clean-up removes it with
+  <code>-v</code>.</li>
+<li>The build ends with <code>naming to localhost:5005/n25/app:1.0 done</code>. Two things in it
+  are normal: the <code>RUN</code> step says <code>CACHED</code> (the same step was built here on
+  13 December), and a yellow warning <code>JSONArgsRecommended</code> says <code>CMD</code> is in
+  shell form. Lesson 2.1 explained why exec form is better; for a one-line lab image it doesn't
+  matter.</li>
+<li>Before the push: <code>sha256:12ab7575151e… []</code>. An ID, and an empty digest list.</li>
+<li>The push:
+<div class="code"><code>The push refers to repository [localhost:5005/n25/app]
+dd128386d70b: Pushed
+fdc5834cb53a: Pushed
+1.0: digest: sha256:d880bf958abef0cef230cc377f47993899a762ecc3bf06a80f19217f6ed912e3 size: 735</code></div>
+  Two layers, then the digest. <code>size: 735</code> is the manifest's size in bytes.</li>
+<li>After the push: <code>sha256:12ab7575151e… [localhost:5005/n25/app@sha256:d880bf95…]</code>.
+  The same ID; now one digest, the one the push printed, and a different hash from the ID.</li>
+</ol>
+<p><strong>Copy the digest from the push line</strong>, starting at <code>sha256:</code>. Lab 2
+  needs it.</p>
+
+<h3>Lab 2: the tag that moved <span class="muted">· walkthrough Parts 4 and 5</span></h3>
+<div class="code"><code>D1=sha256:…paste the digest from Lab 1's push…
+docker build -t localhost:5005/n25/app:1.0 ~/n25/v2
+docker push localhost:5005/n25/app:1.0
+curl -s localhost:5005/v2/n25/app/tags/list
+docker image rm localhost:5005/n25/app:1.0
+docker tag localhost:5005/n25/app@$D1 localhost:5005/n25/app:1.0     <span class="c"># play server A: it still has Monday's image</span>
+docker run --rm localhost:5005/n25/app:1.0
+docker pull localhost:5005/n25/app:1.0
+docker run --rm localhost:5005/n25/app:1.0
+docker run --rm localhost:5005/n25/app@$D1</code></div>
+<div class="tw"><table>
+<thead><tr><th>Line</th><th>Does</th><th>Plays</th></tr></thead>
+<tbody>
+<tr><td><code>D1=sha256:…</code></td><td>saves version one's digest in a shell variable; later lines say <code>$D1</code></td><td>you, writing down Monday's digest</td></tr>
+<tr><td><code>docker build … ~/n25/v2</code> and <code>push</code></td><td>version two, under the <strong>same</strong> tag <code>1.0</code></td><td>Wednesday's rebuild</td></tr>
+<tr><td><code>curl … /tags/list</code></td><td>asks the registry which tags the repository has</td><td>a look at the registry</td></tr>
+<tr><td><code>docker image rm …:1.0</code></td><td>removes version two from the laptop</td><td>clearing the stage for server A</td></tr>
+<tr><td><code>docker tag …@$D1 …:1.0</code></td><td>puts the tag <code>1.0</code> back on version one, which is still on disk (Part 5). Local only; nothing is pushed</td><td>server A, which pulled on Monday</td></tr>
+<tr><td><code>docker run --rm …:1.0</code></td><td>runs whatever <code>1.0</code> means on this laptop; <code>--rm</code> removes the container after</td><td>server A running its app</td></tr>
+<tr><td><code>docker pull …:1.0</code></td><td>asks the registry what <code>1.0</code> means now</td><td>server B, or A after a pull</td></tr>
+<tr><td><code>docker run --rm …@$D1</code></td><td>runs by digest</td><td>a deployment pinned to Monday</td></tr>
+</tbody></table></div>
+<p class="see">You'll see</p>
+<ol class="lines">
+<li>The build: <code>naming to localhost:5005/n25/app:1.0 done</code>.</li>
+<li>The push: <code>fdc5834cb53a: Layer already exists</code> (Alpine's base, already in the
+  registry), <code>9dcdb887c4fe: Pushed</code> (the new <code>RUN</code> layer), and
+  <code>1.0: digest: sha256:122b1f8963941dcb…</code>, a different digest under the same tag.</li>
+<li><code>{"name":"n25/app","tags":["1.0"]}</code>: still one tag. It moved; it didn't
+  multiply.</li>
+<li><code>docker image rm</code>: two <code>Untagged:</code> lines and a <code>Deleted:</code>
+  line. Version one isn't deleted: it lost its tag in the build two lines earlier and is still
+  on disk as <code>&lt;none&gt;</code>.</li>
+<li><code>docker tag</code> prints nothing.</li>
+<li>First run: <code>version one</code>. No registry was asked: the name was on disk.</li>
+<li>The pull: <code>Digest: sha256:122b1f…</code> and
+  <code>Status: Downloaded newer image for localhost:5005/n25/app:1.0</code>. The layers say
+  <code>Already exists</code>, because both are on the laptop already.</li>
+<li>Second run: <code>version two</code>. Same name, different program.</li>
+<li>Third run: <code>version one</code>. The digest can't move.</li>
+</ol>
+
+<h3>Lab 3: one tag, eight images <span class="muted">· walkthrough Part 6</span></h3>
+<div class="code"><code>docker buildx imagetools inspect alpine:3.22 | grep -c 'Platform: *linux'
+docker buildx imagetools inspect alpine:3.22 | head -4
+docker pull -q alpine:3.22 &amp;&amp; docker image inspect alpine:3.22 -f '{{.RepoDigests}} {{.Architecture}}'</code></div>
+<ol class="lines">
+<li><code>grep -c 'Platform: *linux'</code>: count the lines that start a platform.
+  <code>-c</code> counts instead of printing; <code> *</code> allows any number of spaces.</li>
+<li><code>docker pull -q</code>: pull quietly, printing only the name. <code>&amp;&amp;</code>: run
+  the next command only if the pull worked.</li>
+<li><code>{{.Architecture}}</code>: the CPU type of the image this laptop actually has.</li>
+</ol>
+<p class="see">You'll see</p>
+<div class="code"><code>8
+Name:      docker.io/library/alpine:3.22
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+
+docker.io/library/alpine:3.22
+[alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f] amd64</code></div>
+<p>Eight platforms behind one tag. The laptop has the <code>amd64</code> image, but the digest
+  Docker recorded is the <strong>index's</strong> (<code>49340b34…</code>, the same as the
+  <code>Digest:</code> line), not the amd64 manifest's. That's the one to pin. If the Alpine
+  maintainers have rebuilt 3.22 since 18 December, your digest will be newer: the tag moved,
+  which is this lesson in the wild.</p>
+
+<h3>Lab 4: promote, don't rebuild <span class="muted">· walkthrough Part 7</span></h3>
+<div class="code"><code>docker tag localhost:5005/n25/app:1.0 localhost:5005/n25/prod/app:1.0
+docker push localhost:5005/n25/prod/app:1.0
+docker build --no-cache -t localhost:5005/n25/app:1.0-rebuilt ~/n25/v2
+docker push localhost:5005/n25/app:1.0-rebuilt</code></div>
+<p class="see">You'll see</p>
+<ol class="lines">
+<li>The promotion: both layers <code>Mounted from n25/app</code>, and
+  <code>1.0: digest: sha256:122b1f…</code>, <strong>the same digest</strong> as Lab 2's
+  push.</li>
+<li>The rebuild: every step runs (no <code>CACHED</code>), then
+  <code>fdc5834cb53a: Layer already exists</code>, <code>…: Pushed</code>, and
+  <code>1.0-rebuilt: digest: sha256:…</code>, a <strong>new digest</strong>, different from
+  <code>122b1f…</code>, even though the Dockerfile and the message are the same.</li>
+</ol>
+
+<h3>Lab 5: provenance <span class="muted">· walkthrough Part 8</span></h3>
+<div class="code"><code>docker image inspect interchange/reference:build7 -f '{{json .Config.Labels}}'
+docker build --label org.opencontainers.image.revision=$(git -C ~/IdeaProjects/interchange rev-parse --short HEAD) \
+  -t localhost:5005/n25/app:1.1 ~/n25/v2
+docker image inspect localhost:5005/n25/app:1.1 -f '{{json .Config.Labels}}'
+docker image ls -a --digests localhost:5005/n25/app</code></div>
+<ol class="lines">
+<li><code>git -C ~/IdeaProjects/interchange</code>: run git as if you were in that folder, so
+  you don't have to <code>cd</code>.</li>
+<li><code>--label KEY=VALUE</code>: add a label at build time.</li>
+<li><code>docker image ls -a --digests REPO</code>: list the repository's images with a DIGEST
+  column. <code>-a</code> includes images that lost their tag (Part 5); without it they're
+  hidden.</li>
+</ol>
+<p class="see">You'll see</p>
+<ol class="lines">
+<li>Build 7's labels: <code>created</code> 2026-11-06, <code>title</code> ubuntu,
+  <code>version</code> 26.04 and a long Ubuntu description. All inherited (Part 8); none of them
+  yours.</li>
+<li>The build ends with <code>naming to localhost:5005/n25/app:1.1 done</code>.</li>
+<li><code>{"org.opencontainers.image.revision":"8d790db"}</code>: your Interchange commit, Build
+  9's, or whichever is newest when you run it.</li>
+<li>The list:
+<div class="code"><code>REPOSITORY               TAG           DIGEST              IMAGE ID       CREATED
+localhost:5005/n25/app   1.1           &lt;none&gt;              a428b99ffd1a   5 seconds ago
+localhost:5005/n25/app   1.0-rebuilt   sha256:ebcafbf6…    ca85a5201163   1 minute ago
+localhost:5005/n25/app   1.0           sha256:122b1f89…    b28829b96241   5 days ago
+localhost:5005/n25/app   &lt;none&gt;        sha256:d880bf95…    12ab7575151e   5 days ago</code></div>
+  <code>1.1</code> has no digest because it was never pushed (Part 3). The
+  <code>&lt;none&gt;</code> row is version one, which lost its tag in Lab 2 (Part 5).
+  <code>5 days ago</code> is the cached build from 13 December.</li>
+</ol>
+<h3>Clean up</h3>
+<div class="code"><code>docker rm -fv n25-registry
+{ docker image ls -aq localhost:5005/n25/app; docker image ls -aq localhost:5005/n25/prod/app; } | sort -u | xargs docker image rm -f
+rm -r ~/n25
+docker image ls -a | grep -c n25</code></div>
+<ol class="lines">
+<li><code>rm -fv</code>: remove the registry and its anonymous volume, with everything you
+  pushed (lesson 2.4).</li>
+<li><code>docker image ls -aq REPO</code>: only the image IDs (<code>-q</code>) of that
+  repository, untagged ones included (<code>-a</code>). <code>{ …; …; }</code> joins two commands' output, <code>sort -u</code> drops
+  duplicates, and <code>xargs</code> passes the IDs to <code>docker image rm</code>.
+  <code>-f</code> because one ID can have several names.</li>
+<li><code>rm -r ~/n25</code>: the two Dockerfiles.</li>
+</ol>
+<p class="see">You'll see</p>
+<p><code>n25-registry</code>, a list of <code>Untagged:</code> and <code>Deleted:</code> lines,
+  nothing from <code>rm</code>, and finally <code>0</code>: no <code>n25</code> images left.</p>
+
+<h3>Lab 6: your servers <span class="muted">· at work, look only</span></h3>
+<p>On a server that runs Docker. Change nothing, pull nothing.</p>
+<div class="code"><code>docker ps --format '{{.Names}}\t{{.Image}}'
+docker image ls -q -f dangling=true | wc -l
+docker inspect NAME -f '{{.Config.Image}}'
+docker image inspect IMAGE -f '{{.RepoDigests}}'</code></div>
+<ol class="lines">
+<li>Which name each container was started from. Look for <code>@sha256:</code> (pinned),
+  <code>latest</code>, or no tag at all, which means <code>latest</code> (Part 1).</li>
+<li>How many images lost their tag, mostly because a tag moved (Part 5). <code>-f dangling=true</code> picks exactly those, <code>-q</code> prints one ID per line, and <code>wc -l</code> counts the lines.</li>
+<li>For one container: the name it was started from, then the digest that image is known by
+  (Part 3).</li>
+<li>If you can see the JFrog Docker repositories: does any of them allow re-pushing an existing
+  tag (Part 9)?</li>
+</ol>
+<p>Note the answers without hostnames, registry hosts, or image names that name a customer or
+  a project.</p>
+</section>
+
+<section id="build">
+<div class="sec-head">
+<p class="eyebrow">Build 10 · Interchange</p>
+<h2>Built once, tagged by commit, run by digest</h2>
+</div>
+<p>Until now <code>reference</code> ran from <code>interchange/reference:build7</code>, a tag you
+  typed that exists only on your laptop. Build 10 gives Interchange a registry, an image that
+  names its own commit, and a container started from a digest, so it can't drift. Build 8's
+  <code>edge</code> keeps serving through the change.</p>
+<figure class="b10" aria-label="Diagram: a git commit is built into an image labelled with that commit, tagged reference:COMMIT and pushed to a registry on 127.0.0.1:5000, which stores it in the named volume interchange-registry. The registry answers with a digest. reference is started from that digest on the interchange network, behind edge, which is still the only published container on 127.0.0.1:18080. A promotion copies the same digest into the prod repository.">
+  <div class="line">
+    <div class="box">git commit<small>e.g. 4f2c1a9</small></div>
+    <div class="arr"><b>→</b><small>docker build<br>label = commit</small></div>
+    <div class="box">reference:4f2c1a9<small>tag = commit, never re-pushed</small></div>
+    <div class="arr"><b>→</b><small>docker push</small></div>
+    <div class="box reg">registry<small>127.0.0.1:5000 · volume interchange-registry</small></div>
+  </div>
+  <div class="line">
+    <div class="box dig">@sha256:…<small>the digest the push printed</small></div>
+    <div class="arr"><b>→</b><small>docker run</small></div>
+    <div class="inner">
+      <div class="cap">network interchange</div>
+      <div class="pair"><div class="box">edge<small>only published: 127.0.0.1:18080</small></div><div class="arr"><b>→</b><small>by name</small></div><div class="box">reference<small>from the digest</small></div></div>
+    </div>
+    <div class="arr"><b>→</b><small>promote</small></div>
+    <div class="box reg">interchange-prod/reference<small>same digest</small></div>
+  </div>
+</figure>
+<div class="tw"><table>
+<thead><tr><th>Rule</th><th>Because</th><th>From</th></tr></thead>
+<tbody>
+<tr><td>the registry is published on <code>127.0.0.1</code> only</td><td>nothing outside the laptop can push or pull</td><td>2.3</td></tr>
+<tr><td>its storage is a named volume</td><td>the images survive <code>docker rm registry</code></td><td>2.4</td></tr>
+<tr><td>the tag is the commit, and it's never pushed twice</td><td>a tag nobody moves (Part 4)</td><td>this lesson</td></tr>
+<tr><td>the image carries its commit as a label</td><td>"which commit is running?" has an answer (Part 8)</td><td>this lesson</td></tr>
+<tr><td><code>reference</code> runs from the digest</td><td>it can't drift (Part 4)</td><td>this lesson</td></tr>
+</tbody></table></div>
+
+<h3>Step 1 · the branch</h3>
+<div class="code"><code>cd ~/IdeaProjects/interchange
+git switch phase2-build9
+git switch -c phase2-build10</code></div>
+<p class="see">You'll see</p>
+<p><code>Switched to a new branch 'phase2-build10'</code>. Build 10 starts from Build 9, so the
+  database stays in the history.</p>
+
+<h3>Step 2 · a registry for Interchange</h3>
+<div class="code"><code>docker image inspect registry:2 -f '{{json .Config.Volumes}}'
+docker run -d --name registry --restart unless-stopped -p 127.0.0.1:5000:5000 \
+  -v interchange-registry:/var/lib/registry registry:2
+curl -s localhost:5000/v2/_catalog</code></div>
+<div class="tw"><table>
+<thead><tr><th>Flag</th><th>Does</th><th>Because</th></tr></thead>
+<tbody>
+<tr><td><code>--name registry</code></td><td>names the container</td><td>later commands use the name</td></tr>
+<tr><td><code>--restart unless-stopped</code></td><td>starts it again after a crash or reboot</td><td>the registry is infrastructure, like <code>db</code></td></tr>
+<tr><td><code>-p 127.0.0.1:5000:5000</code></td><td>port 5000, loopback only</td><td>only this laptop can push and pull</td></tr>
+<tr><td><code>-v interchange-registry:/var/lib/registry</code></td><td>a named volume at the path the image declares</td><td>no anonymous volume to lose (2.4)</td></tr>
+</tbody></table></div>
+<p><code>/v2/_catalog</code> is the registry API's list of repositories.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>{"/var/lib/registry":{}}
+&lt;a container ID&gt;
+{"repositories":[]}</code></div>
+<p>The declared path, the new container, and an empty registry.</p>
+
+<h3>Step 3 · the image names its commit</h3>
+<p>Open <code>services/reference/Dockerfile</code> and add three lines at the very end, after the
+  <code>ENTRYPOINT</code> line:</p>
+<div class="code"><code># Build 10: the commit this image was built from. Last, so a new commit doesn't invalidate the cache above (2.2).
+ARG REVISION=unknown
+LABEL org.opencontainers.image.revision=$REVISION \
+      org.opencontainers.image.source=https://github.com/lisakalex/interchange</code></div>
+<p><strong>Commit it first</strong>, so the label names a commit that contains the label:</p>
+<div class="code"><code>git add services/reference/Dockerfile
+git commit -m "Build 10: the reference image names its commit"
+REV=$(git rev-parse --short HEAD)
+echo $REV
+docker build -f services/reference/Dockerfile --build-arg REVISION=$REV \
+  -t localhost:5000/interchange/reference:$REV .
+docker push localhost:5000/interchange/reference:$REV</code></div>
+<ol class="lines">
+<li><code>REV=$(…)</code>: saves the short commit hash, so every later line uses the same one.</li>
+<li><code>-f services/reference/Dockerfile … .</code>: the Dockerfile's path, and the build
+  context, the repo root, as in Build 7.</li>
+<li><code>--build-arg REVISION=$REV</code>: fills in the <code>ARG</code>.</li>
+<li><code>-t localhost:5000/interchange/reference:$REV</code>: the tag is the commit.</li>
+</ol>
+<p class="see">You'll see</p>
+<p>Your commit hash from <code>echo</code>. In the build, every step says <code>CACHED</code>
+  except the last ones: <code>ARG</code> and <code>LABEL</code> change only the config, so no
+  layer is rebuilt and the Maven stage isn't run again. The push sends each layer once and ends
+  with <code>…: digest: sha256:… size: …</code>. The image is about 360 MB; to a local registry
+  that takes a few seconds.</p>
+
+<h3>Step 4 · run <code>reference</code> by digest, behind the edge</h3>
+<div class="code"><code>docker start edge
+DIGEST=$(docker image inspect localhost:5000/interchange/reference:$REV -f '{{index .RepoDigests 0}}')
+echo $DIGEST
+docker rm -f reference
+docker run -d --name reference --network interchange --memory 512m $DIGEST
+sleep 15
+curl -s localhost:18080/customers/C001</code></div>
+<ol class="lines">
+<li><code>docker start edge</code>: Build 8's edge is stopped since the reboot; this starts the
+  same container again, with its port and config.</li>
+<li><code>{{index .RepoDigests 0}}</code>: the first entry of the digest list, a full name like
+  <code>localhost:5000/interchange/reference@sha256:…</code>.</li>
+<li><code>docker rm -f reference</code>: remove the old <code>build7</code> container.</li>
+<li><code>docker run … $DIGEST</code>: the same flags as Build 8, but started from the digest.</li>
+<li><code>sleep 15</code>: Spring needs some seconds to start.</li>
+</ol>
+<p class="see">You'll see</p>
+<p><code>edge</code>; the full digest name; <code>reference</code>; a container ID; and the JSON
+  for customer C001, the same answer as in Build 8. You didn't touch <code>edge</code>: its
+  config resolves <code>reference</code> by name on every request (the <code>resolver</code> and
+  the variable in <code>proxy_pass</code>), so it finds the new container. If <code>curl</code>
+  gives a 502, Spring isn't ready yet; wait and run it again.</p>
+
+<h3>Step 5 · prove what's running</h3>
+<div class="code"><code>docker inspect reference -f '{{.Config.Image}}'
+docker image inspect $DIGEST -f '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+git show --stat $REV | head -8</code></div>
+<p class="see">You'll see</p>
+<p>The digest name, not a tag; your commit hash, the same as <code>$REV</code>; and that commit's
+  message with <code>services/reference/Dockerfile</code> in its file list. Three hashes, one
+  chain: container → digest → commit → code (Part 8).</p>
+
+<h3>Step 6 · promote</h3>
+<div class="code"><code>docker tag $DIGEST localhost:5000/interchange-prod/reference:$REV
+docker push localhost:5000/interchange-prod/reference:$REV</code></div>
+<p class="see">You'll see</p>
+<p>Every layer <code>Mounted from interchange/reference</code>, and a digest identical to step
+  3's (Part 7). Prod has exactly what you're running.</p>
+
+<h3>Step 7 · commit the recipe</h3>
+<p>Two scripts. <code>infra/registry/run.sh</code> is step 2's <code>docker run</code>, with a
+  comment for each flag, like Build 9's <code>run.sh</code>. <code>infra/release.sh</code> is
+  steps 3, 4 and 6 in one go:</p>
+<div class="code"><code>#!/bin/sh
+# Build 10: build once, tag by commit, push, run by digest, promote.
+set -eu
+cd "$(git rev-parse --show-toplevel)"   # the repo root, wherever you run it from
+
+# stop if anything is uncommitted: the label must name the code that's really in the image
+git diff --quiet &amp;&amp; git diff --cached --quiet || { echo "commit first" &gt;&amp;2; exit 1; }
+
+REV=$(git rev-parse --short HEAD)
+REPO=localhost:5000/interchange/reference
+
+# build and push, tagged by the commit, which is never pushed twice
+docker build -f services/reference/Dockerfile --build-arg REVISION=$REV -t $REPO:$REV .
+docker push $REPO:$REV
+
+# the digest: the one name that can't move
+DIGEST=$(docker image inspect $REPO:$REV -f '{{index .RepoDigests 0}}')
+echo "digest: $DIGEST"
+
+# run by digest, behind edge, which finds the new container by name
+docker rm -f reference 2&gt;/dev/null || true
+docker run -d --name reference --network interchange --memory 512m "$DIGEST"
+
+# promote: same digest, new repository; no rebuild
+docker tag "$DIGEST" localhost:5000/interchange-prod/reference:$REV
+docker push localhost:5000/interchange-prod/reference:$REV</code></div>
+<ol class="lines">
+<li><code>git rev-parse --show-toplevel</code>: the repo's top folder.</li>
+<li><code>git diff --quiet</code> succeeds only if nothing is changed;
+  <code>--cached</code> checks staged changes too. <code>||</code> runs the block after it when
+  either check fails; <code>&gt;&amp;2</code> writes the message to stderr.</li>
+<li><code>2&gt;/dev/null || true</code>: if there's no <code>reference</code> container yet,
+  ignore the error, so <code>set -e</code> doesn't stop the script.</li>
+</ol>
+<div class="code"><code>chmod +x infra/release.sh infra/registry/run.sh
+sh -n infra/release.sh &amp;&amp; sh -n infra/registry/run.sh &amp;&amp; echo "syntax ok"
+git add infra/release.sh infra/registry/run.sh
+git commit -m "Build 10: a registry, release by commit tag and digest, promote"
+git push -u origin phase2-build10</code></div>
+<p class="see">You'll see</p>
+<p><code>syntax ok</code>, a commit with <code>2 files changed</code>, and
+  <code>* [new branch] phase2-build10</code>.</p>
+<p><strong>Done when:</strong> <code>docker inspect reference</code> shows a digest, not a tag;
+  that digest's revision label names a commit in your repository; C001 comes back through
+  <code>edge</code>; and the prod repository has the same digest.</p>
+</section>
+
+<section id="check">
+<div class="sec-head">
+<p class="eyebrow">Check · only after the walkthrough</p>
+<h2>Five questions, and the interview</h2>
+</div>
+<p>Each question stands alone and is covered by the part named after it. Answer out loud, end
+  with "because…", then open the answer.</p>
+<details><summary>Two servers both run a container from <code>registry.example.com/shop/api:2.3</code>, started with <code>docker run -d --name api registry.example.com/shop/api:2.3</code>. On server A a bug appears; on server B it doesn't. Nobody admits to deploying anything. What's the likely cause, and which two commands, run on each server, prove it? (Parts 4, 9)</summary><div class="answer"><p><strong>The tag <code>2.3</code> was re-pushed between the two pulls, so the servers run different images under one name.</strong> <code>docker run</code> uses the copy already on disk and never asks the registry again. Prove it with <code>docker inspect api -f '{{.Image}}'</code> and <code>docker image inspect THAT_ID -f '{{.RepoDigests}}'</code> on each server: different digests. Then read the labels of each to find the commits. Fix the process: unique tags, deploy by digest, an immutable-tags setting on the registry.</p></div></details>
+<details><summary>After <code>docker build -t localhost:5005/team/app:1.0 .</code>, <code>docker images</code> shows IMAGE ID <code>12ab7575151e</code>, and <code>docker image inspect localhost:5005/team/app:1.0 -f '{{.RepoDigests}}'</code> prints <code>[]</code>. After <code>docker push</code> it prints <code>[localhost:5005/team/app@sha256:d880bf95…]</code>. Why is the digest different from the ID, and why was it empty before the push? (Parts 2, 3)</summary><div class="answer"><p><strong>They hash different things.</strong> The image ID is the hash of the config; the digest is the hash of the manifest, the list that names the config and the layers. A digest is the registry's name for the image, so Docker records it when the image has been pushed to, or pulled from, a registry. Before the push no registry had it, so there was no digest to record.</p></div></details>
+<details><summary>Your pipeline builds <code>app</code> from commit <code>4f2c1a9</code>, pushes it to a dev repository and tests it. For production, one colleague wants to rebuild from <code>4f2c1a9</code> and push to the prod repository; another wants to <code>docker tag</code> the tested image into the prod repository and push it. Which do you choose, and how do you prove the result is what was tested? (Part 7)</summary><div class="answer"><p><strong>Tag and push: promotion.</strong> It keeps the manifest, so the digest in prod equals the digest that was tested, and the push only says "Mounted from" because the layers are already there. A rebuild from the same commit gives a new digest (new timestamps, possibly different dependencies and base image), so it's an untested image. Proof: compare the digest the dev push printed with the one the prod push printed, or deploy the digest itself.</p></div></details>
+<details><summary>A deployment file says <code>image: shop/api@sha256:49340b34…</code>. A colleague says "that's the amd64 one, our new servers are ARM, so it won't run there". <code>docker buildx imagetools inspect shop/api:2.3</code> shows <code>MediaType: application/vnd.oci.image.index.v1+json</code>, <code>Digest: sha256:49340b34…</code>, and two manifests, linux/amd64 and linux/arm64. Is the colleague right? (Part 6)</summary><div class="answer"><p><strong>No: <code>49340b34…</code> is the index's digest, not the amd64 manifest's.</strong> An index lists one manifest per platform, and each server's Docker picks the one for its own CPU. Pinning the index digest pins all platforms at once, and each still can't change. The colleague would be right if the file named one platform's manifest digest, as shown under <code>Manifests:</code>.</p></div></details>
+<details><summary>Your image is built <code>FROM eclipse-temurin:21-jre</code> and you set no labels. <code>docker image inspect</code> shows <code>org.opencontainers.image.title=ubuntu</code> and a <code>created</code> date a month before your build. Where do those come from, and what should you add so an image tells you which commit it was built from? (Part 8)</summary><div class="answer"><p><strong>They're inherited from the base image</strong>, which got them from Ubuntu: labels are part of the config and every <code>FROM</code> carries them along. They describe the base, not your image. Add <code>ARG REVISION</code> and <code>LABEL org.opencontainers.image.revision=$REVISION</code> plus <code>org.opencontainers.image.source</code> at the end of the final stage, and build with <code>--build-arg REVISION=$(git rev-parse --short HEAD)</code>. Put them last so a new commit doesn't invalidate the cached layers above.</p></div></details>
+
+<h3>The interview · 60 seconds, spoken</h3>
+<p>"Two servers run the same image tag and behave differently. What happened, and how do you stop
+  it happening again?" Say it in three blocks, in this order:</p>
+<div class="tw"><table>
+<thead><tr><th>Block</th><th>What to say</th></tr></thead>
+<tbody>
+<tr><td>1 · what happened</td><td>A tag is a pointer anyone with push rights can move; the digest is the hash of the manifest, so it names one set of bytes. <code>docker run</code> uses the image already on disk, so two servers that pulled the same tag on different days run different images.</td></tr>
+<tr><td>2 · the proof</td><td>Don't pull first. On each server: the container's image ID, that image's <code>RepoDigests</code>, then its labels for the commit. Compare with what the tag points at now, with <code>imagetools inspect</code>.</td></tr>
+<tr><td>3 · prevention</td><td>Tag every build with its commit, never re-push a tag, turn on immutable tags in the registry, deploy by digest, and promote by copying the digest, not rebuilding. Then one sentence about Build 10.</td></tr>
+</tbody></table></div>
+<p>Each block ends with its "because". Say it with a timer, then type what you said.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interchange</p>
+<h2>Where this comes back</h2>
+</div>
+<p>In 2.6 Compose files name images, and <code>image: …@sha256:…</code> works there too. In
+  Phase 3 the registry becomes ECR, where you'll turn on tag immutability and scan on push. In
+  CI the workflow builds once per commit, tags with the commit and pushes; deploy jobs only ever
+  pull. In Phase 5 Kubernetes pulls by tag unless you give a digest, and
+  <code>imagePullPolicy</code> decides whether a node asks the registry again: this lesson's
+  server A and server B, at cluster scale.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Read more</p>
+<h2>From the books on your shelf, and the official docs</h2>
+</div>
+<p>The books are in <code>~/Documents/books/devops-lessons/03-docker-and-kubernetes/</code>. Read
+  each after the walkthrough part it matches.</p>
+<div class="tw"><table>
+<thead><tr><th>Book</th><th>Section</th><th>Pages</th><th>With part</th></tr></thead>
+<tbody>
+<tr><td>Oggl &amp; Kofler, <i>Docker: Practical Guide</i></td><td>4.3 Uploading Images to Docker Hub; 4.3.2 push; 4.3.4 Image Tags</td><td class="num">PDF 142–146</td><td>Parts 1, 4: the main read</td></tr>
+<tr><td>Oggl &amp; Kofler</td><td>7.37 <code>docker push</code>; 7.49 <code>docker tag</code></td><td class="num">PDF 262, 277</td><td>Parts 3, 7: the command reference</td></tr>
+<tr><td><i>Mastering Docker</i> 4e</td><td>ch 3: Pushing your own image; Deploying your own Docker Registry</td><td class="num">106–115 (PDF 127–136)</td><td>Lab 1: the same local registry</td></tr>
+<tr><td>Agarwal, <i>Modern DevOps Practices</i> 2e</td><td>ch 4, Creating and Managing Container Images: the build output that resolves <code>FROM</code> to a digest</td><td class="num">PDF 122, 130</td><td>Part 6</td></tr>
+<tr><td>Agarwal</td><td>Binary authorization: attesting images by digest</td><td class="num">PDF 462–468</td><td>Part 8: where digests lead</td></tr>
+</tbody></table></div>
+<p>Official documentation:
+  <a href="https://docs.docker.com/reference/cli/docker/image/push/">docker image push</a>,
+  <a href="https://docs.docker.com/reference/cli/docker/image/tag/">docker image tag</a>,
+  <a href="https://docs.docker.com/reference/cli/docker/buildx/imagetools/inspect/">docker buildx imagetools inspect</a>
+  (Part 6), the
+  <a href="https://github.com/opencontainers/image-spec/blob/main/annotations.md">OCI image annotations</a>
+  (Part 8, the standard label keys), and the
+  <a href="https://distribution.github.io/distribution/">Distribution registry</a> docs, the
+  software behind <code>registry:2</code>.</p>
+<p class="note">The books push to Docker Hub; the lab uses a registry on your laptop, which works
+  the same way.</p>
+</section>
+
+<footer>
+<p>The same sources as version 1: the OCI Image and Distribution specifications (manifest, index,
+  digest, the <code>org.opencontainers.image.*</code> keys); Docker documentation for
+  <code>docker image inspect</code>, <code>docker push</code> and
+  <code>docker buildx imagetools</code>; Amazon ECR's documentation on tag immutability. The
+  walkthrough and lab outputs come from a real run on this laptop on 18 December 2026, shortened
+  in places: Docker 29.9.2 with the overlay2 image store, buildx 0.38.1, <code>registry:2</code>,
+  <code>alpine:3.22</code>. Build 10's outputs are described from the same images and haven't
+  been run yet with the Dockerfile change. Not tested: signing, SBOMs and attestations, and
+  JFrog's settings.</p>
+</footer>
+
+</div>
+<script src="../../assets/js/copy-code.js"></script>
+</body>
+</html>
