@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Started Is Not Ready</title>
+<link rel="icon" href="../../assets/img/favicon-lesson.svg">
+<link rel="stylesheet" href="../../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../../assets/css/lesson.css">
+<link rel="stylesheet" href="../../assets/css/pages/p2-6-started-is-not-ready.css">
+</head>
+<body>
+<div class="wrap">
+<header class="masthead">
+<p class="eyebrow">Phase 2 · Lesson 2.6 · the walkthrough</p>
+<h1>Started Is Not Ready</h1>
+<p class="lede">Three containers, one command. The app dies at once with "Connection refused", yet the
+  database is running and a second try works. This lesson is Docker Compose: one file instead of
+  a page of <code>docker run</code> commands, and what that file has to say so the app waits until
+  the database is ready.</p>
+<div class="facts">
+<span class="fact">read one part at a time</span>
+<span class="fact">laptop; Docker, no sudo</span>
+<span class="fact">Docker 29.9 · Compose 5.6</span>
+</div>
+</header>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">How to use this page</p>
+<h2>One part, then stop</h2>
+</div>
+<p>Read a part. If anything in it is unclear, ask about it before you go on. Each part ends with a dashed line: that's the place to stop. The lab and Build 11 use only what the parts explain, and every step shows its expected output.</p>
+<ol class="parts">
+<li><a href="#p1">From docker run to one file</a></li>
+<li><a href="#p2">up, ps, logs, exec</a></li>
+<li><a href="#p3">Names, network and DNS for free</a></li>
+<li><a href="#p4">Change the file, run up again</a></li>
+<li><a href="#p5">down, and the dangerous -v</a></li>
+<li><a href="#p6">Started is not ready</a></li>
+<li><a href="#p7">Passwords</a></li>
+<li><a href="#p8">Two networks, and the override file</a></li>
+<li><a href="#lab">The lab, with expected output</a></li>
+<li><a href="#build">Build 11, step by step</a></li>
+<li><a href="#check">Questions and the interview</a></li>
+</ol>
+</section>
+
+<section id="p1">
+<div class="sec-head">
+<p class="eyebrow">Part 1</p>
+<h2>From docker run to one file</h2>
+</div>
+<p>In Build 9 you started Postgres with one long command and saved it as <code>run.sh</code>. With three services you'd have three scripts, a network to create first, and an order to remember. <strong>Compose puts all of it in one YAML file</strong>, <code>compose.yaml</code>, and one command makes the laptop match the file.</p>
+<div class="code"><code>name: n26
+
+services:
+  web:
+    image: nginx:1.30.6-alpine
+    ports:
+      - "127.0.0.1:18090:80"
+
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_PASSWORD: lab-only
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:</code></div>
+<div class="tw"><table>
+<thead><tr><th>In the file</th><th>As docker run</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>name: n26</code></td><td>(none)</td><td>the <strong>project</strong> name; every container, network and volume name starts with it</td></tr>
+<tr><td><code>services:</code></td><td>one <code>docker run</code> each</td><td>the containers to run</td></tr>
+<tr><td><code>web:</code>, <code>db:</code></td><td><code>--name</code>, more or less</td><td>the service name, which is also its DNS name (Part 3)</td></tr>
+<tr><td><code>image:</code></td><td>the last argument</td><td>which image; a digest works here too (2.5)</td></tr>
+<tr><td><code>ports:</code></td><td><code>-p</code></td><td>published ports. Leave it out and nothing is published</td></tr>
+<tr><td><code>environment:</code></td><td><code>-e</code></td><td>environment variables</td></tr>
+<tr><td><code>volumes:</code> under a service</td><td><code>-v</code></td><td><code>pgdata:/path</code> is a named volume; <code>./file:/path</code> is a bind mount</td></tr>
+<tr><td><code>volumes:</code> at the bottom</td><td><code>docker volume create</code></td><td>declares the named volumes the services use</td></tr>
+</tbody></table></div>
+<p><strong>YAML in two rules:</strong> indentation (two spaces, never tabs) shows what belongs to what, and a line starting with <code>-</code> is one item of a list. Put port mappings in quotes, so YAML can't read them as a number.</p>
+<p><strong>Where the Dockerfile fits:</strong> a Dockerfile says how to <strong>build</strong> one image. Compose says how to <strong>run</strong> several. A service can use either <code>image:</code> (run what a registry has) or <code>build:</code> (build it from a Dockerfile first). We use <code>image:</code>, because you build once and run by digest.</p>
+<p class="pause">Stop here. Can you match each line of the file to a docker run flag? Then Part 2.</p>
+</section>
+
+<section id="p2">
+<div class="sec-head">
+<p class="eyebrow">Part 2</p>
+<h2>up, ps, logs, exec</h2>
+</div>
+<p>Run these in the folder that holds <code>compose.yaml</code>. Compose finds the file itself.</p>
+<div class="tw"><table>
+<thead><tr><th>Command</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>docker compose config -q</code></td><td>checks the file. No output means it's valid</td></tr>
+<tr><td><code>docker compose up -d</code></td><td>makes everything match the file: creates what's missing, leaves the rest. <code>-d</code> runs it in the background</td></tr>
+<tr><td><code>docker compose ps</code></td><td>the project's running containers; <code>ps -a</code> shows stopped ones too</td></tr>
+<tr><td><code>docker compose logs app</code></td><td>one service's logs; without a name, all of them together</td></tr>
+<tr><td><code>docker compose exec db sh</code></td><td>runs a command inside a running service</td></tr>
+<tr><td><code>docker compose down</code></td><td>stops and removes the containers and the network (Part 5)</td></tr>
+</tbody></table></div>
+<p>You use <strong>service names</strong> here (<code>db</code>), not container names (<code>n26-db-1</code>).</p>
+<p><strong>Two spellings:</strong> <code>docker-compose</code> with a hyphen is version 1, no longer maintained. <code>docker compose</code> with a space is the current one. The books mostly show the old spelling; the commands are otherwise the same. The old file name <code>docker-compose.yml</code> still works, and an old <code>version:</code> line at the top is ignored.</p>
+<p class="pause">Stop here. Clear on the difference between a service name and a container name? Then Part 3.</p>
+</section>
+
+<section id="p3">
+<div class="sec-head">
+<p class="eyebrow">Part 3</p>
+<h2>Names, network and DNS for free</h2>
+</div>
+<p>One <code>up -d</code> with the file from Part 1 creates four things:</p>
+<div class="code"><code>Network   n26_default      a network for this project
+Volume    n26_pgdata       the named volume
+Container n26-web-1        project - service - number
+Container n26-db-1</code></div>
+<p>Every service joins <code>n26_default</code>, a user-defined network. You know from 2.3 that such a network has Docker's DNS, so <strong>each service can reach the others by service name</strong>:</p>
+<div class="code"><code>docker compose exec web getent hosts db
+172.26.0.3        db  db</code></div>
+<p><code>getent hosts db</code> asks the system to look up a name. So an app here connects to <code>db:5432</code>, never to an IP address and never to <code>localhost</code>, which inside a container means that container itself (2.3).</p>
+<p><strong>Two projects don't clash.</strong> Another folder can also have a <code>db</code> service: its container gets another prefix and lives on another network. Without a <code>name:</code> line, the project is named after the folder.</p>
+<p class="pause">Stop here. Then Part 4, what happens when you change the file.</p>
+</section>
+
+<section id="p4">
+<div class="sec-head">
+<p class="eyebrow">Part 4</p>
+<h2>Change the file, run up again</h2>
+</div>
+<p>Run <code>docker compose up -d</code> a second time and nothing happens:</p>
+<div class="code"><code> Container n26-web-1 Running
+ Container n26-db-1 Running</code></div>
+<p>Now change the published port of <code>web</code> in the file and run the same command:</p>
+<div class="code"><code> Container n26-db-1 Running
+ Container n26-web-1 Recreate
+ Container n26-web-1 Recreated
+ Container n26-web-1 Started</code></div>
+<p><strong>Compose compares the file with what's running and changes only the difference.</strong> <code>web</code> was replaced, <code>db</code> wasn't touched. That's the same idea as Ansible's <code>changed=0</code> on a second run, and later as Terraform and Kubernetes: you describe the result, and the tool works out the steps.</p>
+<p>Two consequences:</p>
+<ol class="lines">
+<li><strong><code>docker compose restart</code> doesn't apply file changes.</strong> It restarts the same container with its old settings. Use <code>up -d</code>.</li>
+<li><strong>Recreate means a new container.</strong> Anything written inside the old one is gone; only volumes survive (2.4).</li>
+</ol>
+<p class="pause">Stop here. Clear on why restart isn't enough after an edit? Then Part 5.</p>
+</section>
+
+<section id="p5">
+<div class="sec-head">
+<p class="eyebrow">Part 5</p>
+<h2>down, and the dangerous -v</h2>
+</div>
+<div class="tw"><table>
+<thead><tr><th>Command</th><th>Containers</th><th>Network</th><th>Named volumes</th></tr></thead>
+<tbody>
+<tr><td><code>docker compose stop</code></td><td>stopped, kept</td><td>kept</td><td>kept</td></tr>
+<tr><td><code>docker compose down</code></td><td>removed</td><td>removed</td><td><strong>kept</strong></td></tr>
+<tr><td><code>docker compose down -v</code></td><td>removed</td><td>removed</td><td><strong>deleted</strong></td></tr>
+</tbody></table></div>
+<p>In the lab you put two rows in a table. After <code>down</code> and <code>up</code> the count is still 2. After <code>down -v</code> and <code>up</code>:</p>
+<div class="code"><code>ERROR:  relation "orders" does not exist</code></div>
+<p>The table is gone, with no question asked. In 2.4, <code>docker rm -fv</code> removed only anonymous volumes. <strong><code>docker compose down -v</code> also deletes the named ones</strong>, so it's the more dangerous of the two.</p>
+<p><strong>The protection:</strong> mark a volume as external.</p>
+<div class="code"><code>volumes:
+  pgdata:
+    external: true
+    name: interchange-pgdata</code></div>
+<p><code>external: true</code> says "this volume exists already and isn't yours". Compose uses it, but never creates or deletes it, even with <code>down -v</code>. Build 11 uses this for your Build 9 data.</p>
+<p class="pause">Stop here. This is the part to remember at work. Then Part 6.</p>
+</section>
+
+<section id="p6">
+<div class="sec-head">
+<p class="eyebrow">Part 6</p>
+<h2>Started is not ready</h2>
+</div>
+<p>Now the story from the top of the page. A third service, <code>app</code>, needs the database as soon as it starts. The file says it depends on <code>db</code>:</p>
+<div class="code"><code>    depends_on:
+      - db</code></div>
+<p>And it still fails:</p>
+<div class="code"><code>app-1  | psql: error: connection to server at "db" (172.26.0.3), port 5432 failed: Connection refused</code></div>
+<p><strong>A plain <code>depends_on</code> waits until the container has started, not until the program inside is ready.</strong> Postgres needs a couple of seconds to set itself up, and <code>app</code> was faster. The name <code>db</code> resolved, so DNS is fine; "refused" means nothing was listening on the port yet (1.4).</p>
+<figure class="order" aria-label="Diagram: with a plain depends_on, db starts, app starts straight after, Postgres isn't listening yet and app exits with Connection refused. With condition service_healthy, db starts, the health check passes, and only then app starts and connects.">
+  <div class="cap">depends_on: [db]</div>
+  <div class="row"><div class="box">db started</div><div class="box bad">app started<small>straight away</small></div><div class="box bad">app: refused<small>exit 2</small></div><div class="box">db ready<small>too late</small></div></div>
+  <div class="cap">condition: service_healthy</div>
+  <div class="row"><div class="box">db started</div><div class="box">db ready<small>pg_isready succeeds</small></div><div class="box ok">db healthy</div><div class="box ok">app started<small>connects, exit 0</small></div></div>
+</figure>
+<p>The fix has two halves. First, <code>db</code> says how to tell that it's ready:</p>
+<div class="code"><code>    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 10</code></div>
+<div class="tw"><table>
+<thead><tr><th>Line</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>test: ["CMD", …]</code></td><td>the command to run <strong>inside</strong> the container. Exit code 0 means healthy</td></tr>
+<tr><td><code>pg_isready</code></td><td>Postgres's own "are you accepting connections?" tool</td></tr>
+<tr><td><code>-h 127.0.0.1</code></td><td>ask over the network. During its first set-up Postgres answers on a local socket only, and that isn't ready yet</td></tr>
+<tr><td><code>interval: 2s</code></td><td>run it every 2 seconds</td></tr>
+<tr><td><code>timeout: 3s</code></td><td>a check that takes longer counts as failed</td></tr>
+<tr><td><code>retries: 10</code></td><td>10 failures in a row mean <code>unhealthy</code></td></tr>
+<tr><td><code>start_period: 30s</code></td><td>(optional) failures in the first 30 seconds don't count: useful for a slow Java start</td></tr>
+</tbody></table></div>
+<p>Second, <code>app</code> waits for that answer:</p>
+<div class="code"><code>    depends_on:
+      db:
+        condition: service_healthy</code></div>
+<div class="code"><code>Container n26-db-1 Waiting
+Container n26-db-1 Healthy
+Container n26-app-1 Started
+
+app-1  |  app connected</code></div>
+<p><strong>Two limits.</strong> <code>depends_on</code> only matters while <code>up</code> starts things: if the database restarts an hour later, nobody restarts the app, so a good app also retries its connection. And Docker alone doesn't restart an <code>unhealthy</code> container; it only reports it. Kubernetes does act on such checks, and calls them probes.</p>
+<p class="pause">Stop here. This is the heart of the lesson: started, healthy, and who waits for whom. Then Part 7.</p>
+</section>
+
+<section id="p7">
+<div class="sec-head">
+<p class="eyebrow">Part 7</p>
+<h2>Passwords</h2>
+</div>
+<p>A Compose file goes into Git, so a password mustn't be in it. There are three ways to keep it out:</p>
+<div class="tw"><table>
+<thead><tr><th>Way</th><th>In the file</th><th>Shown by docker inspect?</th></tr></thead>
+<tbody>
+<tr><td><code>.env</code> file</td><td><code>POSTGRES_PASSWORD: ${DB_PASSWORD}</code></td><td>yes</td></tr>
+<tr><td><code>env_file:</code></td><td><code>env_file: infra/db/db.env</code></td><td>yes</td></tr>
+<tr><td><code>secrets:</code></td><td><code>POSTGRES_PASSWORD_FILE: /run/secrets/db_password</code></td><td><strong>no</strong>, only the file's path</td></tr>
+</tbody></table></div>
+<ol class="lines">
+<li><strong><code>.env</code></strong> sits beside <code>compose.yaml</code>. Compose reads it and fills in the <code>${…}</code> in the <strong>file</strong>; the container gets nothing unless a line passes it on.</li>
+<li><strong><code>env_file:</code></strong> gives all the lines of a file to the <strong>container</strong>, like <code>--env-file</code> in Build 9.</li>
+<li><strong><code>secrets:</code></strong> puts a file into the container at <code>/run/secrets/</code>. The official Postgres and MySQL images read it when the variable's name ends in <code>_FILE</code>. The dashboard stack at work does this.</li>
+</ol>
+<p><strong>Fail early when it's missing:</strong> <code>${DB_PASSWORD:?set DB_PASSWORD in .env}</code> makes Compose stop with your message instead of starting with an empty password.</p>
+<p><strong>A trap:</strong> <code>docker compose config</code> prints the finished file, <strong>with the passwords filled in</strong>. Don't paste it into a ticket. <code>docker compose config -q</code> only checks the file and prints nothing.</p>
+<p class="pause">Stop here. Clear on .env (for the file) against env_file (for the container)? Then Part 8.</p>
+</section>
+
+<section id="p8">
+<div class="sec-head">
+<p class="eyebrow">Part 8</p>
+<h2>Two networks, and the override file</h2>
+</div>
+<p>By default every service can reach every other. The dashboard at work splits them, and so does Build 11:</p>
+<div class="code"><code>services:
+  edge:       networks: [frontend]
+  reference:  networks: [frontend, backend]
+  db:         networks: [backend]
+
+networks:
+  frontend:
+  backend:
+    internal: true</code></div>
+<p>(Shortened: only the network lines.) <code>edge</code> and <code>db</code> share no network, so <code>edge</code> can't even resolve the name <code>db</code>. If someone breaks into nginx, the database isn't one step away. <code>internal: true</code> also cuts the network off from the outside world.</p>
+<p><strong>The override file.</strong> If a <code>compose.override.yaml</code> (or <code>docker-compose.override.yml</code>) is beside the main file, Compose <strong>adds it automatically</strong>, and its values win. It's meant for one machine's differences, such as another folder or port. When a stack behaves differently from its file, look for an override first; <code>docker compose ls</code> lists the files each project was started from.</p>
+<p class="pause">That's the whole lesson. Next: the lab.</p>
+</section>
+
+<section id="lab">
+<div class="sec-head">
+<p class="eyebrow">Lab</p>
+<h2>Five parts, with expected output</h2>
+</div>
+<p>Everything is in <code>~/n26</code>, in a project called <code>n26</code>, with the web port on <code>127.0.0.1:18090</code>. Nothing of yours is touched. The outputs come from a real run on this laptop on 21 December; in your terminal Compose shows the same lines with a ✔ and a time. The order of the lines can differ.</p>
+<h3>Lab 1: two services, one command <span class="muted">· Parts 1–3</span></h3>
+<div class="code"><code>mkdir ~/n26 &amp;&amp; cd ~/n26
+cat &gt; compose.yaml &lt;&lt;'EOF'
+name: n26
+
+services:
+  web:
+    image: nginx:1.30.6-alpine
+    ports:
+      - "127.0.0.1:18090:80"
+
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_PASSWORD: lab-only
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:
+EOF
+docker compose config -q
+docker compose up -d
+docker compose ps
+docker compose exec web getent hosts db</code></div>
+<ol class="lines">
+<li><code>cat &gt; compose.yaml &lt;&lt;'EOF'</code> writes every line up to the closing <code>EOF</code> into the file.</li>
+<li><code>config -q</code> checks it: no output is good.</li>
+</ol>
+<p class="see">You'll see</p>
+<div class="code"><code>✔ Network n26_default  Created
+✔ Volume n26_pgdata    Created
+✔ Container n26-db-1   Started
+✔ Container n26-web-1  Started
+
+NAME        IMAGE                  SERVICE   STATUS         PORTS
+n26-db-1    postgres:18.7-alpine   db        Up 1 second    5432/tcp
+n26-web-1   nginx:1.30.6-alpine    web       Up 1 second    127.0.0.1:18090-&gt;80/tcp
+
+172.26.0.3        db  db</code></div>
+<p>Only <code>web</code> has an arrow, so only <code>web</code> is published. <code>5432/tcp</code> alone means the image documents that port, no more. Your IP address may differ.</p>
+<h3>Lab 2: change one thing <span class="muted">· Part 4</span></h3>
+<div class="code"><code>docker compose up -d
+sed -i 's/18090:80/18091:80/' compose.yaml
+docker compose up -d
+sleep 1
+curl -s localhost:18091 | grep title</code></div>
+<p><code>sed -i 's/OLD/NEW/'</code> replaces text in the file itself. <code>sleep 1</code> gives nginx a moment: a container that has just started may not be listening yet, which is what Part 6 is about.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>✔ Container n26-db-1   Running
+✔ Container n26-web-1  Running
+
+✔ Container n26-db-1   Running
+✔ Container n26-web-1  Started
+
+&lt;title&gt;Welcome to nginx!&lt;/title&gt;</code></div>
+<p>The first <code>up</code> changes nothing. The second recreates <code>web</code> only.</p>
+<h3>Lab 3: down, and down -v <span class="muted">· Part 5</span></h3>
+<div class="code"><code>docker compose exec db psql -U postgres -c "CREATE TABLE orders(id int)" -c "INSERT INTO orders VALUES (1),(2)"
+docker compose down
+docker volume ls --filter name=n26
+docker compose up -d &amp;&amp; sleep 5
+docker compose exec db psql -U postgres -tc "SELECT count(*) FROM orders"
+docker compose down -v
+docker compose up -d &amp;&amp; sleep 5
+docker compose exec db psql -U postgres -tc "SELECT count(*) FROM orders"</code></div>
+<ol class="lines">
+<li><code>-c "…"</code> runs one SQL command; <code>-t</code> prints only the values.</li>
+<li><code>sleep 5</code> gives Postgres time to start. Lab 4 replaces this guess with a health check.</li>
+</ol>
+<p class="see">You'll see</p>
+<ol class="lines">
+<li><code>CREATE TABLE</code>, <code>INSERT 0 2</code>.</li>
+<li><code>down</code> removes both containers and the network. The volume <code>n26_pgdata</code> is still listed.</li>
+<li>The count after <code>down</code> and <code>up</code>: <strong>2</strong>.</li>
+<li><code>down -v</code> has one line more: <code>Volume n26_pgdata Removed</code>.</li>
+<li>The count now: <code>ERROR:  relation "orders" does not exist</code>. The data is gone.</li>
+</ol>
+<h3>Lab 4: started is not ready <span class="muted">· Part 6</span></h3>
+<p>Open <code>compose.yaml</code> in an editor and add this service after <code>db</code>, above the last <code>volumes:</code> line, with the same two-space indentation:</p>
+<div class="code"><code>  app:
+    image: postgres:18.7-alpine
+    environment:
+      PGPASSWORD: lab-only
+    command: ["psql", "-h", "db", "-U", "postgres", "-tc", "SELECT 'app connected'"]
+    depends_on:
+      - db</code></div>
+<div class="code"><code>docker compose down -v
+docker compose up -d
+docker compose ps -a
+docker compose logs app</code></div>
+<p>We remove the volume first on purpose: an empty database takes longest to start, so <code>app</code> loses the race.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>NAME        SERVICE   STATUS
+n26-app-1   app       Exited (2) 3 seconds ago
+n26-db-1    db        Up 3 seconds
+n26-web-1   web       Up 3 seconds
+
+app-1  | psql: error: connection to server at "db" (172.26.0.3), port 5432 failed: Connection refused</code></div>
+<p>Now the fix. Under <code>db</code>, below its <code>volumes:</code> lines, add:</p>
+<div class="code"><code>    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 10</code></div>
+<p>and in <code>app</code>, change <code>depends_on</code> to:</p>
+<div class="code"><code>    depends_on:
+      db:
+        condition: service_healthy</code></div>
+<div class="code"><code>docker compose down -v
+docker compose up -d
+docker compose ps -a
+docker compose logs app</code></div>
+<p class="see">You'll see</p>
+<div class="code"><code>✔ Container n26-db-1   Healthy
+✔ Container n26-app-1  Started
+
+NAME        SERVICE   STATUS
+n26-app-1   app       Exited (0) 2 seconds ago
+n26-db-1    db        Up 4 seconds (healthy)
+n26-web-1   web       Up 4 seconds
+
+app-1  |  app connected</code></div>
+<p><code>Exited (0)</code> is success here: <code>app</code> runs one query and ends.</p>
+<h3>Lab 5: the password leaves the file <span class="muted">· Part 7</span></h3>
+<div class="code"><code>docker compose down -v
+sed -i 's/POSTGRES_PASSWORD: lab-only/POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}/; s/PGPASSWORD: lab-only/PGPASSWORD: ${DB_PASSWORD}/' compose.yaml
+docker compose config -q
+echo 'DB_PASSWORD=from-dotenv' &gt; .env
+docker compose config -q
+docker compose config | grep PASSWORD</code></div>
+<p class="see">You'll see</p>
+<ol class="lines">
+<li>First check: a warning that <code>DB_PASSWORD</code> isn't set, then <code>required variable DB_PASSWORD is missing a value: set DB_PASSWORD in .env</code>. Compose refuses to go on.</li>
+<li>After writing <code>.env</code>, the check prints nothing: valid.</li>
+<li>The last line prints <code>from-dotenv</code> twice. That's the trap: <code>config</code> shows real passwords. This one is only a lab word.</li>
+</ol>
+<h3>Clean up</h3>
+<div class="code"><code>docker compose down -v
+cd ~ &amp;&amp; rm -r ~/n26
+docker ps -a | grep -c n26</code></div>
+<p class="see">You'll see</p>
+<p>The project is removed and the last command prints <code>0</code>.</p>
+<h3>At work <span class="muted">· look only · done 21 Dec</span></h3>
+<p>Checked on the dashboard stack: three services, only <code>web</code> published, <code>frontend</code> and <code>backend</code> networks with <code>backend</code> internal, health checks with <code>service_healthy</code>, passwords as <code>secrets:</code>, and an override file that changes one folder.</p>
+</section>
+
+<section id="build">
+<div class="sec-head">
+<p class="eyebrow">Build 11 · Interchange</p>
+<h2>The whole system in one file</h2>
+</div>
+<p>Builds 8, 9 and 10 left you with three <code>docker run</code> commands and an order to remember. Build 11 turns them into one <code>compose.yaml</code> in the repository. <strong>Do Build 10 first:</strong> this file runs <code>reference</code> by the digest Build 10 gives you. The registry stays outside the file, because Compose has to pull from it.</p>
+<figure class="stack" aria-label="Diagram: a browser or curl reaches edge on 127.0.0.1:18080, the only published port. edge reaches reference on the frontend network. reference reaches db on the backend network, which is internal. db keeps its data in the external volume interchange-pgdata.">
+  <div class="line"><div class="box ok">edge<small>127.0.0.1:18080, the only door</small></div><div class="arr">→</div><div class="box">reference<small>by digest, 512 MB</small></div><div class="arr">→</div><div class="box">db<small>Postgres, 512 MB</small></div><div class="arr">→</div><div class="box bad">interchange-pgdata<small>external: down -v can't delete it</small></div></div>
+  <div class="nets"><div class="box">frontend: edge, reference</div><div class="box">backend (internal): reference, db</div></div>
+</figure>
+<p><code>reference</code> doesn't use the database yet, so the arrow to <code>db</code> shows what the network allows. The app gets its data from Postgres in a later build.</p>
+<h3>Step 1 · the branch and the digest</h3>
+<div class="code"><code>cd ~/IdeaProjects/interchange
+git switch phase2-build10
+git switch -c phase2-build11
+docker inspect reference -f '{{.Config.Image}}'</code></div>
+<p class="see">You'll see</p>
+<p><code>Switched to a new branch 'phase2-build11'</code>, then <code>localhost:5000/interchange/reference@sha256:…</code>. Copy that whole line.</p>
+<h3>Step 2 · compose.yaml</h3>
+<p>Create <code>compose.yaml</code> in the repository root, and paste your digest line after <code>image:</code> under <code>reference</code>:</p>
+<div class="code"><code># Build 11 (lesson 2.6): the whole of Interchange in one file.
+#   docker compose up -d      start, or apply a change
+#   docker compose ps         state and health
+#   docker compose down       stop and remove containers and networks; the data stays
+name: interchange
+
+services:
+  # the only door: nothing else publishes a port (2.3)
+  edge:
+    image: nginx:1.30.6-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18080:80"
+    volumes:
+      - ./infra/edge/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [frontend]
+    depends_on:
+      reference:
+        condition: service_healthy
+
+  reference:
+    # by digest, from Build 10: this line in Git says exactly what runs (2.5)
+    image: PASTE-THE-DIGEST-LINE-FROM-STEP-1
+    restart: unless-stopped
+    mem_limit: 512m
+    networks: [frontend, backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  db:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    env_file: infra/db/db.env
+    environment:
+      POSTGRES_DB: interchange
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [backend]
+    healthcheck:
+      # -h 127.0.0.1: during first set-up Postgres answers on its socket only, which isn't ready yet
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "interchange"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  frontend:
+  backend:
+    internal: true      # no route out, and edge can't reach db
+
+volumes:
+  pgdata:
+    external: true      # Build 9 made it; Compose must not create or delete it
+    name: interchange-pgdata</code></div>
+<div class="tw"><table>
+<thead><tr><th>New here</th><th>Because</th></tr></thead>
+<tbody>
+<tr><td><code>mem_limit: 512m</code></td><td>the same as <code>--memory 512m</code> (1.2)</td></tr>
+<tr><td><code>curl -fsS …/actuator/health</code></td><td>the image has <code>curl</code>. <code>-f</code> makes an HTTP error a non-zero exit, <code>-sS</code> hides the progress bar but shows errors</td></tr>
+<tr><td><code>start_period: 30s</code></td><td>Spring Boot needs some seconds to start</td></tr>
+<tr><td><code>external: true</code></td><td>Build 9's orders are in this volume; <code>down -v</code> can't delete it</td></tr>
+<tr><td><code>env_file</code></td><td>the gitignored password file from Build 9, so nothing secret enters Git</td></tr>
+</tbody></table></div>
+<div class="code"><code>docker compose config -q</code></div>
+<p class="see">You'll see</p>
+<p>Nothing: the file is valid. Always use <code>-q</code> here, because without it the output includes your database password.</p>
+<h3>Step 3 · remove the old containers, then up</h3>
+<p><strong>The order matters.</strong> Two Postgres containers must never use the same data volume at once: it can corrupt the data. So the old <code>db</code> goes first. Its data is in the named volume, so nothing is lost.</p>
+<div class="code"><code>docker rm -f edge reference db
+docker volume ls --filter name=interchange-pgdata
+docker compose up -d
+docker compose ps</code></div>
+<p class="see">You'll see</p>
+<div class="code"><code>edge
+reference
+db
+local     interchange-pgdata
+
+✔ Container interchange-db-1         Healthy
+✔ Container interchange-reference-1  Healthy
+✔ Container interchange-edge-1       Started
+
+SERVICE     STATUS                    PORTS
+db          Up 11 seconds (healthy)   5432/tcp
+edge        Up 1 second               127.0.0.1:18080-&gt;80/tcp
+reference   Up 5 seconds (healthy)    8081/tcp</code></div>
+<p>It takes about 11 seconds, because each service waits for the one before it. If the volume isn't listed after the first command, stop and ask.</p>
+<h3>Step 4 · prove it</h3>
+<div class="code"><code>curl -s localhost:18080/customers/C001
+docker compose exec db psql -U postgres -d interchange -tc "SELECT count(*) FROM orders"
+docker compose exec edge getent hosts db; echo "exit $?"</code></div>
+<p class="see">You'll see</p>
+<div class="code"><code>{"id":"C001","name":"Northwind Traders","country":"GB"}
+     2
+exit 2</code></div>
+<ol class="lines">
+<li><code>edge</code> still reaches <code>reference</code> by name. Its nginx config didn't change.</li>
+<li>Your two orders from Build 9 are there.</li>
+<li><code>exit 2</code>: <code>edge</code> can't find <code>db</code>, because they share no network.</li>
+</ol>
+<h3>Step 5 · take it all down, and back</h3>
+<div class="code"><code>docker compose down
+docker compose up -d
+docker compose exec db psql -U postgres -d interchange -tc "SELECT count(*) FROM orders"</code></div>
+<p class="see">You'll see</p>
+<p>Three containers and two networks removed, then created again, and the count is still <strong>2</strong>. One command each way: that's what this build is for.</p>
+<h3>Step 6 · commit</h3>
+<div class="code"><code>git status --short
+git add compose.yaml
+git commit -m "Build 11: edge, reference and db in one Compose file"
+git push -u origin phase2-build11</code></div>
+<p class="see">You'll see</p>
+<p><code>git status</code> lists <code>?? compose.yaml</code>, and never <code>infra/db/db.env</code>. Then the commit, and <code>* [new branch] phase2-build11</code>.</p>
+<p><strong>Done when:</strong> one <code>docker compose up -d</code> brings up all three in order; C001 comes back through <code>edge</code>; the count is 2 after a <code>down</code> and <code>up</code>; and <code>edge</code> can't resolve <code>db</code>. <code>infra/db/run.sh</code> stays as the record of Build 9, but don't run it while the Compose stack is up.</p>
+</section>
+
+<section id="check">
+<div class="sec-head">
+<p class="eyebrow">Check · only after the walkthrough</p>
+<h2>Five questions, and the interview</h2>
+</div>
+<p>Each question stands alone and is covered by the part named after it. Answer out loud, end with "because…", then open the answer.</p>
+<details><summary>A <code>compose.yaml</code> has two services, <code>api</code> and <code>db</code> (Postgres). <code>api</code> has <code>depends_on: [db]</code>. On a new server, <code>docker compose up -d</code> starts both, and <code>api</code> exits with "connection to server at db, port 5432 failed: Connection refused". Running <code>up -d</code> again works. Why, and what do you change? (Part 6)</summary><div class="answer"><p><strong>A plain <code>depends_on</code> waits for the container to start, not for Postgres to accept connections.</strong> On a new server the data folder is empty, so the first start is the slowest; the second time, Postgres was already up. Give <code>db</code> a <code>healthcheck</code> with <code>pg_isready -h 127.0.0.1</code>, and make <code>api</code> depend on <code>db</code> with <code>condition: service_healthy</code>. The app should also retry, because <code>depends_on</code> only helps while <code>up</code> starts things.</p>
+</div></details>
+<details><summary>A stack runs from <code>compose.yaml</code> with a database whose data is in the named volume <code>pgdata</code>, declared at the bottom of the file as just <code>pgdata:</code>. A colleague wants a clean restart and types <code>docker compose down -v</code>, then <code>docker compose up -d</code>. What is in the database now, and how could the file have prevented this? (Part 5)</summary><div class="answer"><p><strong>It's empty: <code>down -v</code> deleted the named volume</strong>, and <code>up</code> created a new one. Plain <code>down</code> keeps it. Declaring the volume with <code>external: true</code> means Compose never deletes it, even with <code>-v</code>. Only a backup brings the data back.</p>
+</div></details>
+<details><summary>You change the published port of the <code>web</code> service in <code>compose.yaml</code> from 8080 to 8090 and run <code>docker compose restart web</code>. <code>curl localhost:8090</code> is refused and 8080 still answers. Why, and which command applies the change? (Part 4)</summary><div class="answer"><p><strong><code>restart</code> restarts the existing container with its old settings; ports are fixed when a container is created.</strong> <code>docker compose up -d</code> compares the file with what's running and recreates only <code>web</code>. The other services keep running.</p>
+</div></details>
+<details><summary>Three services, <code>edge</code> (nginx), <code>api</code> and <code>db</code>, are in one Compose file with no <code>networks:</code> lines, and only <code>edge</code> publishes a port. A security review says "nginx can reach the database". Is that right, and how do you change it? (Parts 3, 8)</summary><div class="answer"><p><strong>Yes: without <code>networks:</code>, every service joins the project's one default network</strong> and can reach the others by name, published or not. Make two networks: <code>edge</code> on <code>frontend</code>, <code>db</code> on <code>backend</code>, <code>api</code> on both. Then <code>edge</code> can't even resolve <code>db</code>. Add <code>internal: true</code> to <code>backend</code> to cut it off from outside.</p>
+</div></details>
+<details><summary>A project keeps its database password in a gitignored <code>.env</code>, and <code>compose.yaml</code> has <code>POSTGRES_PASSWORD: ${DB_PASSWORD}</code>. To get help, a colleague pastes the output of <code>docker compose config</code> into a ticket. What went wrong, and what are a safer check and a safer design? (Part 7)</summary><div class="answer"><p><strong><code>docker compose config</code> prints the file with the variables filled in, so the password is now in the ticket</strong> and must be changed. <code>docker compose config -q</code> checks the file without printing it. A safer design uses <code>secrets:</code> with <code>POSTGRES_PASSWORD_FILE</code>, so the password is a file in the container and appears in neither <code>config</code> nor <code>docker inspect</code>.</p>
+</div></details>
+
+<h3>The interview · 60 seconds, spoken</h3>
+<p>"Your app sometimes fails when the whole stack starts, but works when you restart it. What's happening, and how do you fix it?" Say it in three blocks, in this order:</p>
+<div class="tw"><table>
+<thead><tr><th>Block</th><th>What to say</th></tr></thead>
+<tbody>
+<tr><td>1 · what happened</td><td>A race. The app started before the database was ready. Compose's plain <code>depends_on</code> waits only until the container has started, and a database needs some seconds before it accepts connections.</td></tr>
+<tr><td>2 · the proof</td><td>The app's log says "connection refused": the name resolved, so it isn't DNS, but nothing was listening yet. <code>docker compose ps -a</code> shows the app exited while the database is up.</td></tr>
+<tr><td>3 · the fix</td><td>A health check on the database, <code>condition: service_healthy</code> on the app, and a retry in the app, because the database can also restart later. Then one sentence about Build 11.</td></tr>
+</tbody></table></div>
+<p>Each block ends with its "because". Say it with a timer, then type what you said.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interchange</p>
+<h2>Where this comes back</h2>
+</div>
+<p>In Phase 3 the same idea appears as Terraform: describe the result, and <code>apply</code> makes the difference. In Phase 5 each Compose service becomes a Kubernetes Deployment with a Service in front of it for DNS; <code>healthcheck</code> becomes a readiness and a liveness probe, <code>mem_limit</code> a memory limit, <code>secrets:</code> a Secret, and the named volume a PersistentVolumeClaim. This file is the map for that move.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Read more</p>
+<h2>From the books on your shelf, and the official docs</h2>
+</div>
+<p>The books are in <code>~/Documents/books/devops-lessons/03-docker-and-kubernetes/</code>. Read each after the part it matches.</p>
+<div class="tw"><table>
+<thead><tr><th>Book</th><th>Section</th><th>Pages</th><th>With part</th></tr></thead>
+<tbody>
+<tr><td>Oggl &amp; Kofler, Docker: Practical Guide</td><td>5.4 Hello Compose! and 5.4.1 docker compose</td><td>PDF 160–161</td><td>Parts 1–2: the main read</td></tr>
+<tr><td>Oggl &amp; Kofler</td><td>5.5 The docker-compose.yml File</td><td>from PDF 166</td><td>Parts 1, 3</td></tr>
+<tr><td>Oggl &amp; Kofler</td><td>5.6 Passwords and Other Secrets</td><td>from PDF 174</td><td>Part 7</td></tr>
+<tr><td>Oggl &amp; Kofler</td><td>7.4–7.16 the docker compose commands</td><td>PDF 228–240</td><td>Parts 2, 5: the reference</td></tr>
+<tr><td>McKendrick, Mastering Docker 4e</td><td>Docker Compose YAML file; Exploring Docker Compose commands</td><td>PDF 185–186, 200–208</td><td>Parts 1, 2</td></tr>
+</tbody></table></div>
+<p>Official documentation:
+  <a href="https://docs.docker.com/reference/compose-file/services/">Compose file: services</a>,
+  <a href="https://docs.docker.com/compose/how-tos/startup-order/">Control startup order</a> (Part 6),
+  <a href="https://docs.docker.com/compose/how-tos/use-secrets/">Secrets in Compose</a> (Part 7) and
+  <a href="https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/">Merge Compose files</a> (Part 8).</p>
+<p class="note">The books use the older <code>docker-compose</code> spelling and a <code>version:</code> line. Both can go.</p>
+</section>
+
+<footer>
+<p>The lab outputs come from a real run on this laptop on 21 December 2026, shortened in places:
+  Docker 29.9, Compose 5.6.1, <code>nginx:1.30.6-alpine</code>, <code>postgres:18.7-alpine</code>.
+  Build 11 was rehearsed the same day under another project name, port and an empty volume, with
+  <code>interchange/reference:build7</code>; it hasn't been run yet with Build 10's digest or with
+  the real data. Described from the documentation and not tested here: <code>build:</code>, and
+  restarting a database under a running app.</p>
+</footer>
+
+</div>
+<script src="../../assets/js/copy-code.js"></script>
+</body>
+</html>

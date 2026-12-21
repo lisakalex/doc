@@ -254,10 +254,19 @@
 <span class="f">devops/p2-5-the-tag-that-moved-v2.html</span>
 </span>
 </a>
+<a class="lrow" href="devops/p2-6-started-is-not-ready.html">
+<span class="no">2.6</span>
+<span class="body">
+<span class="t">Started Is Not Ready</span>
+<span class="d">Docker Compose, as a guided walkthrough: from docker run flags to one file; up, ps, logs and exec; project names and DNS; changing the file and running up again; down against down -v; health checks and service_healthy; .env, env_file and secrets; two networks and the override file. The lab with real output, and Build 11: edge, reference and db in one compose.yaml, on Build 9's data.</span>
+<span class="k">depends_on waits for a container to start, not for the program in it to be ready. A health check closes the gap.</span>
+<span class="f">devops/p2-6-started-is-not-ready.html</span>
+</span>
+</a>
 </div>
 <div class="call">
 <h3>Next</h3>
-<p>Lesson 2.4: the lab, Build 9, the questions and the interview. Then lesson 2.5, the tag that moved: registries, tags against digests, promotion, and Build 10, <code>reference</code> run by digest from a registry of its own.</p>
+<p>Lesson 2.5: Build 10, <code>reference</code> run by digest from a registry of its own, then the questions. After that lesson 2.6, started is not ready: Docker Compose, and Build 11, the whole of Interchange in one file.</p>
 <p><a href="#road-ahead">See every lesson in the plan, all 37 →</a></p>
 </div>
 </section>
@@ -552,7 +561,7 @@
 <a class="prow now" href="devops/p2-3-the-containers-own-localhost.html"><span class="no">2.3</span><span class="pt">Container networking<span class="pd">Bridge, published ports, DNS between containers, and the service bound to localhost</span></span><span class="st">now</span></a>
 <a class="prow plan" href="devops/p2-4-the-database-that-came-back-empty.html"><span class="no">2.4</span><span class="pt">Volumes<span class="pd">Named, bind and anonymous, and the Postgres trap that strands your data</span></span><span class="st">next</span></a>
 <a class="prow plan" href="devops/p2-5-the-tag-that-moved.html"><span class="no">2.5</span><span class="pt">Registries and image provenance<span class="pd">JFrog again, one layer down: tags, digests, promotion</span></span><span class="st">next</span></a>
-<div class="prow plan"><span class="no">2.6</span><span class="pt">Compose<span class="pd">Several services locally: your first system with more than one moving part</span></span><span class="st">planned</span></div>
+<a class="prow plan" href="devops/p2-6-started-is-not-ready.html"><span class="no">2.6</span><span class="pt">Compose<span class="pd">Several services locally: your first system with more than one moving part</span></span><span class="st">next</span></a>
 </div>
 <div class="pphase"><p class="ph"><span class="pn">P3</span> AWS, mechanism first <span class="muted">· wks 11–14 · 21 Dec – 17 Jan · 36 h · Christmas falls here</span></p>
 <div class="prow plan"><span class="no">3.1</span><span class="pt">IAM: how a request is evaluated<span class="pd">Principals, explicit deny beating every allow, SCPs and permissions boundaries</span></span><span class="st">planned</span></div>

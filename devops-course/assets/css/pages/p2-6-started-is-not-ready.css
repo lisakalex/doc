@@ -1,0 +1,26 @@
+/* lesson 2.6: Compose, as a guided walkthrough */
+.parts{margin:0;padding-left:1.15rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:.3rem 1.5rem;font-size:.92rem;color:var(--ink-2);}
+.parts a{color:inherit;}
+.see{font-family:"IBM Plex Mono",monospace;font-size:.68rem;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--good);margin-bottom:-.5rem;}
+.pause{border-top:1px dashed var(--rule-strong);padding-top:.7rem;font-size:.9rem;color:var(--muted);}
+ol.lines{margin:0;padding-left:1.3rem;display:flex;flex-direction:column;gap:.4rem;}
+ol.lines li{color:var(--ink-2);}
+h3 .muted{font-weight:400;color:var(--muted);font-size:.82em;}
+
+/* diagrams: the start order (Part 6) and the finished stack (Build 11) */
+figure.order,figure.stack{font-family:"IBM Plex Mono",monospace;font-size:.72rem;line-height:1.4;color:var(--ink);}
+figure .cap{font-size:.64rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+figure small{display:block;font-size:.64rem;font-weight:400;color:var(--ink-2);}
+figure .box{border:1px solid var(--rule-strong);background:var(--surface);border-radius:5px;padding:.4rem .55rem;font-weight:600;overflow-wrap:anywhere;}
+figure .bad{background:var(--warn-soft);border-color:var(--warn-rule);}
+figure .ok{background:var(--good-soft);border-color:var(--good-rule);}
+figure .arr{text-align:center;color:var(--accent);font-size:1.1rem;}
+.order .row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem;}
+.stack .line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:.45rem;align-items:center;}
+.stack .nets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;}
+.stack .nets .box{border-style:dashed;font-weight:400;background:var(--paper);}
+@media (max-width:40rem){
+  .order .row,.stack .nets{grid-template-columns:minmax(0,1fr);}
+  .stack .line{grid-template-columns:minmax(0,1fr);}
+  .stack .arr{transform:rotate(90deg);}
+}
