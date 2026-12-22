@@ -263,10 +263,19 @@
 <span class="f">devops/p2-6-started-is-not-ready.html</span>
 </span>
 </a>
+<a class="lrow" href="devops/p3-1-the-deny-nobody-wrote.html">
+<span class="no">3.1</span>
+<span class="body">
+<span class="t">The Deny Nobody Wrote</span>
+<span class="d">Phase 3 starts. IAM, as a guided walkthrough: every request as one sentence; allow, explicit deny and implicit deny; what a policy says; the order AWS checks; guardrails (SCPs, permissions boundaries, session policies) that grant nothing; conditions; two accounts; reading the error and simulating. Build 12: a $20 budget alarm and a permissions boundary for Interchange roles.</span>
+<span class="k">A deny anywhere wins, every guardrail must say yes, and something must grant it. Most AccessDenied is the deny nobody wrote.</span>
+<span class="f">devops/p3-1-the-deny-nobody-wrote.html</span>
+</span>
+</a>
 </div>
 <div class="call">
 <h3>Next</h3>
-<p>Lesson 2.5: Build 10, <code>reference</code> run by digest from a registry of its own, then the questions. After that lesson 2.6, started is not ready: Docker Compose, and Build 11, the whole of Interchange in one file.</p>
+<p>Lesson 3.1, the deny nobody wrote: how AWS evaluates every request, and Build 12, a budget alarm and a permissions boundary. Alongside it, the open stages of 2.5 and 2.6: interviews, questions and reviews.</p>
 <p><a href="#road-ahead">See every lesson in the plan, all 37 →</a></p>
 </div>
 </section>
@@ -564,7 +573,7 @@
 <a class="prow plan" href="devops/p2-6-started-is-not-ready.html"><span class="no">2.6</span><span class="pt">Compose<span class="pd">Several services locally: your first system with more than one moving part</span></span><span class="st">next</span></a>
 </div>
 <div class="pphase"><p class="ph"><span class="pn">P3</span> AWS, mechanism first <span class="muted">· wks 11–14 · 21 Dec – 17 Jan · 36 h · Christmas falls here</span></p>
-<div class="prow plan"><span class="no">3.1</span><span class="pt">IAM: how a request is evaluated<span class="pd">Principals, explicit deny beating every allow, SCPs and permissions boundaries</span></span><span class="st">planned</span></div>
+<a class="prow plan" href="devops/p3-1-the-deny-nobody-wrote.html"><span class="no">3.1</span><span class="pt">IAM: how a request is evaluated<span class="pd">Principals, explicit deny beating every allow, SCPs and permissions boundaries</span></span><span class="st">next</span></a>
 <div class="prow plan"><span class="no">3.2</span><span class="pt">Roles, instance profiles and IMDS<span class="pd">Where credentials actually come from, IMDSv2, and why SSRF matters</span></span><span class="st">planned</span></div>
 <div class="prow plan"><span class="no">3.3</span><span class="pt">VPC<span class="pd">Route tables make a subnet public, IGW against NAT, gateway endpoints, security groups</span></span><span class="st">planned</span></div>
 <div class="prow plan"><span class="no">3.4</span><span class="pt">S3, KMS and envelope encryption<span class="pd">The storage mechanics under the Parameter Store you already use</span></span><span class="st">planned</span></div>

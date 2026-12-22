@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Deny Nobody Wrote</title>
+<link rel="icon" href="../../assets/img/favicon-lesson.svg">
+<link rel="stylesheet" href="../../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../../assets/css/lesson.css">
+<link rel="stylesheet" href="../../assets/css/pages/p3-1-the-deny-nobody-wrote.css">
+</head>
+<body>
+<div class="wrap">
+<header class="masthead">
+<p class="eyebrow">Phase 3 · Lesson 3.1 · the walkthrough</p>
+<h1>The Deny Nobody Wrote</h1>
+<p class="lede">On 22 December your own AWS user asked for one harmless, read-only action and got
+  <code>AccessDenied</code>. Nobody had written a deny anywhere. This lesson is how AWS decides every
+  request: what it reads, in what order, and how the error message tells you where it stopped.
+  The first lesson of Phase 3, AWS from the mechanism up.</p>
+<div class="facts">
+<span class="fact">read one part at a time</span>
+<span class="fact">AWS CLI 2.35 · your <code>admin</code> profile, with MFA</span>
+<span class="fact">the lab creates nothing and costs nothing</span>
+</div>
+</header>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">How to use this page</p>
+<h2>One part, then stop</h2>
+</div>
+<p>Read a part. If anything in it is unclear, ask about it before you go on. Each part ends with a dashed line: that's the place to stop. The older AWS lessons 2.1–2.3 (identity, role assumption, explicit deny) are the background; this lesson puts the whole decision in one order.</p>
+<ol class="parts">
+<li><a href="#p1">Every request is one sentence</a></li>
+<li><a href="#p2">Three answers, not two</a></li>
+<li><a href="#p3">What a policy says</a></li>
+<li><a href="#p4">The order AWS checks</a></li>
+<li><a href="#p5">Guardrails grant nothing</a></li>
+<li><a href="#p6">Conditions</a></li>
+<li><a href="#p7">Two accounts: both must say yes</a></li>
+<li><a href="#p8">Read the error, then simulate</a></li>
+<li><a href="#lab">The lab, with expected output</a></li>
+<li><a href="#build">Build 12, step by step</a></li>
+<li><a href="#check">Questions and the interview</a></li>
+</ol>
+</section>
+
+<section id="p1">
+<div class="sec-head">
+<p class="eyebrow">Part 1</p>
+<h2>Every request is one sentence</h2>
+</div>
+<p>Everything in AWS is an API call: the console, the CLI, Terraform and your app all send the same signed HTTP requests. IAM reads each request as one sentence:</p>
+<div class="code"><code>WHO        wants to do   WHAT              to WHICH THING                       and HOW
+principal               action            resource                             context
+user/lisakalex          s3:GetObject      arn:aws:s3:::interchange-lab/a.json  time, region, MFA, IP…</code></div>
+<div class="tw"><table>
+<thead><tr><th>Part</th><th>Example</th><th>Where it comes from</th></tr></thead>
+<tbody>
+<tr><td><strong>principal</strong></td><td><code>arn:aws:iam::111122223333:user/lisakalex</code></td><td>the credentials that signed the request</td></tr>
+<tr><td><strong>action</strong></td><td><code>s3:GetObject</code></td><td>the API call: service, colon, operation</td></tr>
+<tr><td><strong>resource</strong></td><td><code>arn:aws:s3:::interchange-lab/a.json</code></td><td>the thing the call touches, as an ARN</td></tr>
+<tr><td><strong>context</strong></td><td><code>aws:RequestedRegion</code>, <code>aws:MultiFactorAuthPresent</code></td><td>facts about the request, filled in by AWS</td></tr>
+</tbody></table></div>
+<p>Here is the real request from 22 December, with the account number replaced:</p>
+<div class="code"><code>$ aws iam simulate-custom-policy --policy-input-list file://allow.json --action-names s3:GetObject ...
+An error occurred (AccessDenied) when calling the SimulateCustomPolicy operation:
+User: arn:aws:iam::111122223333:user/lisakalex is not authorized to perform:
+iam:SimulateCustomPolicy on resource: * because no identity-based policy allows
+the iam:SimulateCustomPolicy action</code></div>
+<p>Read it as the sentence: <strong>who</strong> <code>user/lisakalex</code>, <strong>what</strong> <code>iam:SimulateCustomPolicy</code>, <strong>which thing</strong> <code>*</code> (this action has no resource of its own). The end of the message, after "because", is the most useful part: it says <strong>why</strong>. Part 8 lists the endings.</p>
+<p class="pause">Stop here. Can you split that error message into principal, action and resource? Then Part 2.</p>
+</section>
+
+<section id="p2">
+<div class="sec-head">
+<p class="eyebrow">Part 2</p>
+<h2>Three answers, not two</h2>
+</div>
+<p>Every request ends in one of three results:</p>
+<div class="tw"><table>
+<thead><tr><th>Result</th><th>Means</th><th>How it happens</th></tr></thead>
+<tbody>
+<tr><td><strong>Allow</strong></td><td>the call goes ahead</td><td>some policy allows it, and nothing below says no</td></tr>
+<tr><td><strong>explicit deny</strong></td><td>refused, and nothing can override it</td><td>a policy statement with <code>"Effect": "Deny"</code> matched</td></tr>
+<tr><td><strong>implicit deny</strong></td><td>refused, because nobody said yes</td><td>no policy allowed it. This is the <strong>default</strong></td></tr>
+</tbody></table></div>
+<p>Both denies give the same <code>AccessDenied</code> to the caller. The difference is in the fix:</p>
+<p><strong>Implicit deny:</strong> add an allow in the right place.</p>
+<p><strong>Explicit deny:</strong> adding allows changes nothing. Find the deny, and either change it or meet its condition.</p>
+<p>The 22 December error was an <strong>implicit</strong> deny: the user <code>lisakalex</code> simply has no policy that mentions <code>iam:SimulateCustomPolicy</code>. Nobody wrote "deny". That's the title of this lesson, and it's the most common <code>AccessDenied</code> there is.</p>
+<p class="pause">Stop here. Clear on why an extra allow fixes one deny and not the other? Then Part 3.</p>
+</section>
+
+<section id="p3">
+<div class="sec-head">
+<p class="eyebrow">Part 3</p>
+<h2>What a policy says</h2>
+</div>
+<p>A policy is a JSON document with a list of statements. Each statement is one rule:</p>
+<div class="code"><code>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadOrders",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:ListBucket"],
+      "Resource": [
+        "arn:aws:s3:::interchange-lab",
+        "arn:aws:s3:::interchange-lab/orders/*"
+      ]
+    },
+    {
+      "Sid": "NeverDelete",
+      "Effect": "Deny",
+      "Action": "s3:DeleteObject",
+      "Resource": "*"
+    }
+  ]
+}</code></div>
+<div class="tw"><table>
+<thead><tr><th>Field</th><th>Means</th></tr></thead>
+<tbody>
+<tr><td><code>Version</code></td><td>always <code>2012-10-17</code>, the language version. It isn't a date you change</td></tr>
+<tr><td><code>Sid</code></td><td>an optional label for humans</td></tr>
+<tr><td><code>Effect</code></td><td><code>Allow</code> or <code>Deny</code></td></tr>
+<tr><td><code>Action</code></td><td>one action or a list. Wildcards work: <code>s3:Get*</code>, <code>s3:*</code></td></tr>
+<tr><td><code>Resource</code></td><td>ARNs the statement covers. <code>*</code> means every resource</td></tr>
+<tr><td><code>Condition</code></td><td>optional: when the statement applies (Part 6)</td></tr>
+<tr><td><code>Principal</code></td><td>only in <strong>resource</strong> policies, such as a bucket policy: who the statement is about</td></tr>
+</tbody></table></div>
+<p><strong>A statement applies only if action, resource and condition all match.</strong> <code>s3:GetObject</code> on <code>orders/1.json</code> matches <code>ReadOrders</code>. <code>s3:GetObject</code> on <code>invoices/1.json</code> matches nothing, so it's an implicit deny.</p>
+<p><strong>Bucket against object:</strong> <code>s3:ListBucket</code> acts on the bucket, <code>arn:aws:s3:::interchange-lab</code>. <code>s3:GetObject</code> acts on objects, <code>…/orders/*</code>. That's why the statement lists both ARNs. Forgetting one is a classic implicit deny.</p>
+<p><strong>Where policies attach:</strong> an <strong>identity</strong> policy is attached to a user, group or role and says what that identity may do. A <strong>resource</strong> policy is attached to a thing, such as a bucket or an SQS queue, and says who may use it.</p>
+<p class="pause">Stop here. Can you say which statement matches s3:GetObject on orders/1.json, and why invoices/1.json is denied? Then Part 4.</p>
+</section>
+
+<section id="p4">
+<div class="sec-head">
+<p class="eyebrow">Part 4</p>
+<h2>The order AWS checks</h2>
+</div>
+<p>AWS doesn't read policies in the order you wrote them, and the order of statements doesn't matter. It collects <strong>every</strong> policy that applies to the request, then asks these questions in this order:</p>
+<figure class="gates" aria-label="Diagram: the evaluation order. 1, an explicit deny in any policy gives Deny. 2, if the account is in an organization, the SCPs must allow, otherwise implicit deny. 3, a resource policy that allows the principal can grant. 4, a permissions boundary, if set, must allow. 5, a session policy, if passed, must allow. 6, an identity policy must allow, otherwise implicit deny.">
+  <div class="g"><div class="n">1</div><div class="box">Any explicit <code>Deny</code> that matches, in any policy<small>identity, resource, SCP, boundary, session</small></div><div class="box bad">explicit deny<small>the end; nothing overrides it</small></div></div>
+  <div class="g"><div class="n">2</div><div class="box"><span class="kind">guardrail</span>SCPs of the organization, if the account is in one<small>must allow the action</small></div><div class="box bad">no allow: implicit deny</div></div>
+  <div class="g"><div class="n">3</div><div class="box"><span class="kind">grant</span>A resource policy that allows this principal<small>bucket policy, queue policy, key policy</small></div><div class="box ok">may allow here<small>in one account, mostly</small></div></div>
+  <div class="g"><div class="n">4</div><div class="box"><span class="kind">guardrail</span>The permissions boundary, if the user or role has one<small>must allow the action</small></div><div class="box bad">no allow: implicit deny</div></div>
+  <div class="g"><div class="n">5</div><div class="box"><span class="kind">guardrail</span>A session policy, if one was passed when assuming the role<small>must allow the action</small></div><div class="box bad">no allow: implicit deny</div></div>
+  <div class="g"><div class="n">6</div><div class="box"><span class="kind">grant</span>The identity policies of the user or role</div><div class="box ok">allow<small>otherwise: implicit deny</small></div></div>
+</figure>
+<p>That looks like a lot. It comes down to <strong>three rules</strong>:</p>
+<ol class="lines">
+<li><strong>A deny anywhere wins.</strong> Step 1 comes first, so a matching <code>Deny</code> in any policy ends it.</li>
+<li><strong>Every guardrail that exists must say yes.</strong> SCPs, a boundary and a session policy are filters. Each one can only take away (Part 5).</li>
+<li><strong>Something must grant it.</strong> An identity policy, or in one account a resource policy. Without a grant, the default applies: implicit deny.</li>
+</ol>
+<p><strong>Most of the time only two kinds exist:</strong> your role's identity policies, and maybe a bucket or queue policy. Steps 2, 4 and 5 appear only where someone has set them up: an organization, a boundary, a session policy. When <code>AccessDenied</code> makes no sense, it's usually because one of those exists and you didn't know.</p>
+<p><strong>Fine print, so you know it exists:</strong> in one account, a resource policy that names the user or the role session directly can allow even past a boundary. Organizations can also set <strong>RCPs</strong>, resource control policies, the resource-side twin of SCPs. The AWS documentation page "Policy evaluation logic" has the full flowchart; you don't need it to read 95% of errors.</p>
+<p class="pause">Stop here. Can you say the three rules without looking? Then Part 5.</p>
+</section>
+
+<section id="p5">
+<div class="sec-head">
+<p class="eyebrow">Part 5</p>
+<h2>Guardrails grant nothing</h2>
+</div>
+<p>Two kinds of policy are easy to mix up:</p>
+<div class="tw"><table>
+<thead><tr><th>Kind</th><th>Examples</th><th>What it can do</th></tr></thead>
+<tbody>
+<tr><td><strong>grant</strong></td><td>identity policies, resource policies</td><td>say <strong>yes</strong></td></tr>
+<tr><td><strong>guardrail</strong></td><td>SCPs, permissions boundaries, session policies</td><td>only <strong>limit</strong>: the most you could ever get</td></tr>
+</tbody></table></div>
+<p>A guardrail that allows <code>s3:*</code> gives nobody S3. It only means "S3 isn't blocked here". The final permission is the overlap: what a grant allows <strong>and</strong> every guardrail allows.</p>
+<div class="code"><code>identity policy allows:   s3:*   sqs:*   ec2:*
+boundary allows:          s3:*   sqs:*
+                          ─────────────
+the role can:             s3:*   sqs:*        (ec2 is outside the boundary)</code></div>
+<h3>SCPs: one rule for a whole account</h3>
+<p>In AWS Organizations, a <strong>service control policy</strong> is attached to an account or a group of accounts. It limits <strong>everyone</strong> in those accounts, including administrators and the account's root user. Typical SCPs: "only these regions", "never turn off CloudTrail", "never leave the organization".</p>
+<p>Two exceptions matter: SCPs never limit the organization's <strong>management account</strong>, and never limit <strong>service-linked roles</strong>, the roles AWS services create for themselves.</p>
+<p>So "but I'm an administrator" doesn't help against an SCP. That's the point of it.</p>
+<h3>Permissions boundaries: a cap on one user or role</h3>
+<p>A boundary is a managed policy set on one user or role. Its main use: let developers create roles for their apps <strong>without</strong> letting them create a role more powerful than themselves. The rule is "you may create roles, but only with this boundary attached". Build 12 writes one for Interchange.</p>
+<h3>Session policies: a cap for one session</h3>
+<p>When you assume a role, you can pass an extra policy for that session only. The session gets the overlap of the role and that policy. You'll meet this in tools that hand out short-lived, narrowed credentials.</p>
+<p class="pause">Stop here. If a boundary allows ec2:* and the identity policy doesn't mention EC2, can the role launch an instance? Then Part 6.</p>
+</section>
+
+<section id="p6">
+<div class="sec-head">
+<p class="eyebrow">Part 6</p>
+<h2>Conditions</h2>
+</div>
+<p>A <code>Condition</code> makes a statement apply only when the request's context matches. This one denies everything <strong>unless</strong> the request goes to London:</p>
+<div class="code"><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "OnlyLondon",
+    "Effect": "Deny",
+    "Action": "*",
+    "Resource": "*",
+    "Condition": {
+      "StringNotEquals": { "aws:RequestedRegion": "eu-west-2" }
+    }
+  }]
+}</code></div>
+<div class="tw"><table>
+<thead><tr><th>Piece</th><th>Means</th></tr></thead>
+<tbody>
+<tr><td><code>StringNotEquals</code></td><td>the operator: "the value is not equal to". Others: <code>StringEquals</code>, <code>StringLike</code>, <code>Bool</code>, <code>IpAddress</code>, <code>NumericLessThan</code></td></tr>
+<tr><td><code>aws:RequestedRegion</code></td><td>a <strong>condition key</strong>: a fact AWS puts into every request's context</td></tr>
+<tr><td><code>eu-west-2</code></td><td>the value to compare with</td></tr>
+</tbody></table></div>
+<p>A <strong>deny with a condition</strong> is how most guardrails are written: "deny, unless…". Common keys:</p>
+<div class="tw"><table>
+<thead><tr><th>Key</th><th>True when</th></tr></thead>
+<tbody>
+<tr><td><code>aws:RequestedRegion</code></td><td>the call goes to that region</td></tr>
+<tr><td><code>aws:MultiFactorAuthPresent</code></td><td>the credentials came from a login or role assumption with MFA</td></tr>
+<tr><td><code>aws:SecureTransport</code></td><td>the request came over HTTPS</td></tr>
+<tr><td><code>aws:PrincipalTag/team</code></td><td>the caller has that tag. Used for team-based access</td></tr>
+</tbody></table></div>
+<p><strong>Your own setup uses one.</strong> Your <code>admin</code> profile is a role, and the CLI asks for your MFA code before it assumes it. The role's trust policy most likely has a <code>Condition</code> on <code>aws:MultiFactorAuthPresent</code>, so the role can't be assumed without MFA. That's why Claude can't run the lab for you.</p>
+<p><strong>A trap:</strong> a condition key that's <strong>missing</strong> from the request. <code>StringNotEquals</code> on a missing key counts as a match, so a deny like the one above also hits calls that have no region, such as some global services. Real SCPs list exceptions for IAM, Organizations and support for this reason.</p>
+<p class="pause">Stop here. Clear on why a deny with a condition is "deny, unless"? Then Part 7.</p>
+</section>
+
+<section id="p7">
+<div class="sec-head">
+<p class="eyebrow">Part 7</p>
+<h2>Two accounts: both must say yes</h2>
+</div>
+<p>When a role in account <strong>A</strong> reads a bucket in account <strong>B</strong>, AWS checks <strong>both sides</strong>:</p>
+<div class="tw"><table>
+<thead><tr><th>Side</th><th>Must allow it</th><th>Without it</th></tr></thead>
+<tbody>
+<tr><td>account A, the caller</td><td>the role's identity policy, and A's guardrails</td><td>A doesn't let its own role do this</td></tr>
+<tr><td>account B, the resource</td><td>the bucket policy must name A's role, or account A</td><td>B doesn't let strangers in</td></tr>
+</tbody></table></div>
+<p>In one account, either side is enough (Part 4). <strong>Across accounts, both are needed.</strong> That's the most common cross-account <code>AccessDenied</code>: the role's policy is right, and the bucket policy in the other account was never changed.</p>
+<p>You saw the trust side of this in the older lesson 2.2: assuming a role in another account needs the caller's permission to call <code>sts:AssumeRole</code> <strong>and</strong> the role's trust policy to allow the caller.</p>
+<p class="pause">Stop here. Can you say which two policies a cross-account S3 read needs? Then Part 8.</p>
+</section>
+
+<section id="p8">
+<div class="sec-head">
+<p class="eyebrow">Part 8</p>
+<h2>Read the error, then simulate</h2>
+</div>
+<p><strong>Don't start by adding permissions.</strong> The message usually says where the request stopped. Most services now end it with one of these:</p>
+<div class="tw"><table>
+<thead><tr><th>The message ends with</th><th>Where to look</th></tr></thead>
+<tbody>
+<tr><td><code>because no identity-based policy allows the … action</code></td><td>implicit deny: the user's or role's policies. Add an allow there</td></tr>
+<tr><td><code>with an explicit deny in an identity-based policy</code></td><td>a <code>Deny</code> statement in the caller's policies</td></tr>
+<tr><td><code>with an explicit deny in a resource-based policy</code></td><td>the bucket, queue or key policy</td></tr>
+<tr><td><code>with an explicit deny in a service control policy</code></td><td>the organization's SCPs. Only the organization's admins can change them</td></tr>
+<tr><td><code>because no permissions boundary allows the … action</code></td><td>the boundary on that user or role</td></tr>
+<tr><td><code>because no session policy allows the … action</code></td><td>the policy passed when the role was assumed</td></tr>
+</tbody></table></div>
+<p>Some services still say only <code>Access Denied</code>, with no reason. Then use two tools:</p>
+<div class="tw"><table>
+<thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><strong>CloudTrail</strong></td><td>records every API call with its <code>errorCode</code>, such as <code>AccessDenied</code>, and who made it. It tells you <strong>which</strong> call failed, for example the hidden <code>kms:Decrypt</code> behind an S3 read</td></tr>
+<tr><td><strong>IAM policy simulator</strong></td><td><code>aws iam simulate-custom-policy</code> or <code>simulate-principal-policy</code>: asks "would this be allowed?" without making the call. It answers <code>allowed</code>, <code>explicitDeny</code> or <code>implicitDeny</code>, and names the statement that matched</td></tr>
+</tbody></table></div>
+<p><strong>The method:</strong> read the ending of the message → find that kind of policy → simulate the fix before you apply it. The lab practises the simulator on policies you write, so nothing in the account changes.</p>
+<p class="pause">That's the whole lesson. Next: the lab.</p>
+</section>
+
+<section id="lab">
+<div class="sec-head">
+<p class="eyebrow">Lab</p>
+<h2>Five parts, with expected output</h2>
+</div>
+<p>Everything is in <code>~/n31</code>. The simulator only <strong>reads</strong> the policies you give it: nothing is created and nothing costs money. Labs 2–5 use your <code>admin</code> profile, so the first one asks for your MFA code; the CLI then keeps the role's credentials for about an hour.</p>
+<p><strong>Not run yet.</strong> Claude could run Lab 1 only: the <code>default</code> user may not use the simulator (that's Lab 1), and <code>admin</code> needs your MFA. The other outputs are what the documentation says. If yours differ, paste them: that's a finding.</p>
+<h3>Lab 1: read a real AccessDenied <span class="muted">· Parts 1, 2, 8</span></h3>
+<div class="code"><code>mkdir ~/n31 &amp;&amp; cd ~/n31
+cat &gt; allow.json &lt;&lt;'EOF'
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::interchange-lab/orders/*"}]}
+EOF
+aws sts get-caller-identity --query Arn --output text
+aws iam simulate-custom-policy --policy-input-list file://allow.json --action-names s3:GetObject</code></div>
+<p><code>file://allow.json</code> makes the CLI read the JSON from the file. <code>sts get-caller-identity</code> says who you are; every IAM user may call it.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>arn:aws:iam::&lt;your account&gt;:user/lisakalex
+
+An error occurred (AccessDenied) when calling the SimulateCustomPolicy operation: User: arn:aws:iam::&lt;your account&gt;:user/lisakalex is not authorized to perform: iam:SimulateCustomPolicy on resource: * because no identity-based policy allows the iam:SimulateCustomPolicy action</code></div>
+<p>Split it: principal <code>user/lisakalex</code>, action <code>iam:SimulateCustomPolicy</code>, resource <code>*</code>, reason "no identity-based policy allows": an <strong>implicit</strong> deny. The fix would be an allow on the user. We use the <code>admin</code> role instead.</p>
+<h3>Lab 2: allowed, and the default <span class="muted">· Parts 2, 3</span></h3>
+<div class="code"><code>aws iam simulate-custom-policy --profile admin \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
+  --policy-input-list file://allow.json \
+  --action-names s3:GetObject s3:PutObject \
+  --resource-arns arn:aws:s3:::interchange-lab/orders/1.json</code></div>
+<div class="tw"><table>
+<thead><tr><th>Piece</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>--policy-input-list</code></td><td>the identity policy to test</td></tr>
+<tr><td><code>--action-names</code></td><td>the calls to ask about</td></tr>
+<tr><td><code>--resource-arns</code></td><td>the thing they touch. The bucket doesn't have to exist</td></tr>
+<tr><td><code>--query … --output text</code></td><td>prints only the action and the decision</td></tr>
+</tbody></table></div>
+<p class="see">You'll see</p>
+<div class="code"><code>s3:GetObject	allowed
+s3:PutObject	implicitDeny</code></div>
+<p>Nobody wrote anything about <code>PutObject</code>, so it's denied by default.</p>
+<h3>Lab 3: a deny beats an allow <span class="muted">· Parts 2, 4</span></h3>
+<div class="code"><code>cat &gt; deny.json &lt;&lt;'EOF'
+{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"arn:aws:s3:::interchange-lab/orders/1.json"}]}
+EOF
+aws iam simulate-custom-policy --profile admin \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
+  --policy-input-list file://allow.json file://deny.json \
+  --action-names s3:GetObject \
+  --resource-arns arn:aws:s3:::interchange-lab/orders/1.json arn:aws:s3:::interchange-lab/orders/2.json</code></div>
+<p class="see">You'll see</p>
+<div class="code"><code>s3:GetObject	explicitDeny
+s3:GetObject	allowed</code></div>
+<p>One line per resource: <code>1.json</code> matches the deny, <code>2.json</code> doesn't. The allow still matches <code>1.json</code>; it just doesn't count.</p>
+<h3>Lab 4: the boundary grants nothing <span class="muted">· Part 5</span></h3>
+<div class="code"><code>cat &gt; admin-ish.json &lt;&lt;'EOF'
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}
+EOF
+cat &gt; boundary.json &lt;&lt;'EOF'
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:*","sqs:*"],"Resource":"*"}]}
+EOF
+aws iam simulate-custom-policy --profile admin \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
+  --policy-input-list file://admin-ish.json \
+  --permissions-boundary-policy-input-list file://boundary.json \
+  --action-names s3:GetObject sqs:SendMessage ec2:RunInstances iam:CreateUser</code></div>
+<p class="see">You'll see</p>
+<div class="code"><code>s3:GetObject	allowed
+sqs:SendMessage	allowed
+ec2:RunInstances	implicitDeny
+iam:CreateUser	implicitDeny</code></div>
+<p>The identity policy allows <strong>everything</strong>, but the boundary caps it at S3 and SQS. EC2 and IAM are implicit denies: the boundary simply doesn't allow them.</p>
+<h3>Lab 5: a condition <span class="muted">· Part 6</span></h3>
+<div class="code"><code>cat &gt; london.json &lt;&lt;'EOF'
+{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"*","Resource":"*","Condition":{"StringNotEquals":{"aws:RequestedRegion":"eu-west-2"}}}]}
+EOF
+for r in eu-west-2 us-east-1; do
+  echo "$r:"
+  aws iam simulate-custom-policy --profile admin \
+    --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
+    --policy-input-list file://admin-ish.json file://london.json \
+    --action-names sqs:SendMessage \
+    --context-entries "ContextKeyName=aws:RequestedRegion,ContextKeyValues=$r,ContextKeyType=string"
+done</code></div>
+<p><code>--context-entries</code> fills in a fact about the request, here the region. The <code>for</code> loop asks twice, once per region.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>eu-west-2:
+sqs:SendMessage	allowed
+us-east-1:
+sqs:SendMessage	explicitDeny</code></div>
+<p>In London the condition doesn't match, so the deny doesn't apply. Anywhere else, it does.</p>
+<h3>Clean up</h3>
+<div class="code"><code>cd ~ &amp;&amp; rm -r ~/n31</code></div>
+<p class="see">You'll see</p>
+<p>Nothing. The lab created no AWS resources, so only the folder goes.</p>
+<h3>At work <span class="muted">· look only</span></h3>
+<p>If you have AWS console access at work: open IAM, pick a role you use, and look only. Which kinds of policy does it have: AWS-managed, customer-managed, inline? Does it have a permissions boundary (the "Permissions boundary" section)? Is the account in an organization (the account menu, or an "Organizations" error)? Note the <strong>kinds</strong>, never names, ARNs or account numbers.</p>
+</section>
+
+<section id="build">
+<div class="sec-head">
+<p class="eyebrow">Build 12 · Interchange</p>
+<h2>A budget first, and a cap for every role</h2>
+</div>
+<p>The calendar for week 11 says: <strong>a budget alarm at $20 on day one, and roles for the project.</strong> Before Interchange creates anything in AWS, two files go into the repo: a monthly budget that emails you, and a permissions boundary that every Interchange role will carry from week 12 on. The boundary is Part 5 in practice: whatever policy a role gets later, it can never touch IAM or go beyond the services Interchange uses.</p>
+<h3>Step 1 · the branch</h3>
+<div class="code"><code>cd ~/IdeaProjects/interchange
+git switch phase2-build11
+git switch -c phase3-build12
+mkdir -p infra/aws</code></div>
+<p class="see">You'll see</p>
+<p><code>Switched to a new branch 'phase3-build12'</code>.</p>
+<h3>Step 2 · the budget files</h3>
+<p>Create <code>infra/aws/budget.json</code>:</p>
+<div class="code"><code>{
+  "BudgetName": "interchange-monthly",
+  "BudgetLimit": { "Amount": "20", "Unit": "USD" },
+  "TimeUnit": "MONTHLY",
+  "BudgetType": "COST"
+}</code></div>
+<p>and <code>infra/aws/budget-notifications.json</code>. <code>BUDGET_EMAIL</code> stays a placeholder, so your address never enters Git:</p>
+<div class="code"><code>[
+  {
+    "Notification": { "NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN",
+                      "Threshold": 50, "ThresholdType": "PERCENTAGE" },
+    "Subscribers": [ { "SubscriptionType": "EMAIL", "Address": "BUDGET_EMAIL" } ]
+  },
+  {
+    "Notification": { "NotificationType": "FORECASTED", "ComparisonOperator": "GREATER_THAN",
+                      "Threshold": 100, "ThresholdType": "PERCENTAGE" },
+    "Subscribers": [ { "SubscriptionType": "EMAIL", "Address": "BUDGET_EMAIL" } ]
+  }
+]</code></div>
+<div class="tw"><table>
+<thead><tr><th>Field</th><th>Means</th></tr></thead>
+<tbody>
+<tr><td><code>ACTUAL</code> above 50%</td><td>an email when you've really spent $10 this month</td></tr>
+<tr><td><code>FORECASTED</code> above 100%</td><td>an email when AWS predicts you'll pass $20 by the month's end: the early warning</td></tr>
+<tr><td><code>BudgetType: COST</code></td><td>money, not usage hours</td></tr>
+</tbody></table></div>
+<h3>Step 3 · create the budget</h3>
+<div class="code"><code>ACCOUNT=$(aws sts get-caller-identity --profile admin --query Account --output text)
+sed "s/BUDGET_EMAIL/you@example.com/" infra/aws/budget-notifications.json &gt; /tmp/notif.json
+aws budgets create-budget --profile admin --account-id "$ACCOUNT" \
+  --budget file://infra/aws/budget.json \
+  --notifications-with-subscribers file:///tmp/notif.json
+rm /tmp/notif.json
+aws budgets describe-budgets --profile admin --account-id "$ACCOUNT" \
+  --query 'Budgets[].[BudgetName,BudgetLimit.Amount,TimeUnit]' --output text</code></div>
+<p>Type <strong>your own email</strong> where it says <code>you@example.com</code>. <code>sed</code> writes a copy with the real address to <code>/tmp</code>, and <code>rm</code> deletes it after use. Budgets themselves cost nothing.</p>
+<p class="see">You'll see</p>
+<p>No output from <code>create-budget</code>, then <code>interchange-monthly	20.0	MONTHLY</code>. AWS sends no email until a threshold is crossed. If <code>create-budget</code> says the budget already exists, someone made one earlier: <code>describe-budgets</code> shows it.</p>
+<h3>Step 4 · the boundary for Interchange roles</h3>
+<p>Create <code>infra/aws/boundary-interchange.json</code>:</p>
+<div class="code"><code>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WhatInterchangeUses",
+      "Effect": "Allow",
+      "Action": ["s3:*", "sqs:*", "logs:*", "cloudwatch:PutMetricData",
+                 "ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer",
+                 "ssm:GetParameter", "ssm:GetParameters", "kms:Decrypt"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NeverIdentityOrAccount",
+      "Effect": "Deny",
+      "Action": ["iam:*", "organizations:*", "account:*"],
+      "Resource": "*"
+    }
+  ]
+}</code></div>
+<p>Then check it twice, without creating it in AWS: once for mistakes, once for what it really allows.</p>
+<div class="code"><code>aws accessanalyzer validate-policy --profile admin --policy-type IDENTITY_POLICY \
+  --policy-document file://infra/aws/boundary-interchange.json \
+  --query 'findings[].[findingType,issueCode]' --output text
+echo '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}' &gt; /tmp/all.json
+aws iam simulate-custom-policy --profile admin \
+  --policy-input-list file:///tmp/all.json \
+  --permissions-boundary-policy-input-list file://infra/aws/boundary-interchange.json \
+  --action-names sqs:SendMessage ssm:GetParameter ec2:RunInstances iam:CreateRole \
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+rm /tmp/all.json</code></div>
+<p><code>accessanalyzer validate-policy</code> checks a policy for errors and risky patterns. A boundary is checked as an <code>IDENTITY_POLICY</code>, because that's its language. The simulator then plays "a role that is allowed everything, with this boundary".</p>
+<p class="see">You'll see</p>
+<p>Possibly one or two <code>SUGGESTION</code> or <code>SECURITY_WARNING</code> lines about the wildcards such as <code>s3:*</code> (read them; they're advice, not errors), and no <code>ERROR</code>. Then:</p>
+<div class="code"><code>sqs:SendMessage	allowed
+ssm:GetParameter	allowed
+ec2:RunInstances	implicitDeny
+iam:CreateRole	explicitDeny</code></div>
+<p>Three different answers from one file: allowed inside the boundary, implicit deny outside it, explicit deny where the boundary says so. Even a role with <code>*:*</code> couldn't create roles or launch instances.</p>
+<h3>Step 5 · commit</h3>
+<div class="code"><code>git status --short
+git add infra/aws/budget.json infra/aws/budget-notifications.json infra/aws/boundary-interchange.json
+git commit -m "Build 12: a \$20 budget alarm and a permissions boundary for Interchange roles"
+git push -u origin phase3-build12</code></div>
+<p class="see">You'll see</p>
+<p>Three new files under <code>infra/aws/</code>, with <code>BUDGET_EMAIL</code> still a placeholder. Then the commit and <code>* [new branch] phase3-build12</code>.</p>
+<p><strong>Done when:</strong> <code>describe-budgets</code> shows <code>interchange-monthly</code> at 20; the simulator gives allowed, allowed, implicitDeny, explicitDeny; and the three files are pushed without your email. In week 12 the first Interchange role is created <strong>with</strong> this boundary; in Phase 4 both files become Terraform.</p>
+</section>
+
+<section id="check">
+<div class="sec-head">
+<p class="eyebrow">Check · only after the walkthrough</p>
+<h2>Five questions, and the interview</h2>
+</div>
+<p>Each question stands alone and is covered by the part named after it. Answer out loud, end with "because…", then open the answer.</p>
+<details><summary>A role has two policies attached. Policy A allows <code>s3:*</code> on <code>arn:aws:s3:::reports/*</code>. Policy B denies <code>s3:DeleteObject</code> on <code>arn:aws:s3:::reports/*</code>. A colleague says "A was attached first, so it wins". What happens when the role deletes <code>reports/q3.csv</code>, and is the colleague's reason right? (Parts 2, 4)</summary><div class="answer"><p><strong>Denied, an explicit deny.</strong> Order of attachment, and of statements, doesn't matter: AWS collects every policy that applies, and a matching <code>Deny</code> in any of them wins. Reading and writing objects still works, because the deny names only <code>DeleteObject</code>.</p>
+</div></details>
+<details><summary>A user has the AWS-managed <code>AdministratorAccess</code> policy. Their account belongs to an AWS Organization whose SCP denies every action when <code>aws:RequestedRegion</code> is not <code>eu-west-2</code>. They try to launch an EC2 instance in <code>us-east-1</code>. What happens, why doesn't AdministratorAccess help, and which kind of account would not be affected? (Parts 5, 6)</summary><div class="answer"><p><strong>Explicit deny, from the SCP.</strong> An SCP limits everyone in the account, administrators and the root user included; the error ends "with an explicit deny in a service control policy". Only the organization's admins can change it. It wouldn't apply in the organization's management account, and it never limits service-linked roles.</p>
+</div></details>
+<details><summary>A role's identity policy allows <code>s3:GetObject</code> and <code>sqs:SendMessage</code>. The role has a permissions boundary that allows <code>s3:*</code> and <code>ec2:*</code>. Which of <code>s3:GetObject</code>, <code>sqs:SendMessage</code> and <code>ec2:RunInstances</code> can it do, and why? (Part 5)</summary><div class="answer"><p><strong>Only <code>s3:GetObject</code>.</strong> The result is the overlap of grant and guardrail. <code>sqs:SendMessage</code>: granted, but outside the boundary, so implicit deny. <code>ec2:RunInstances</code>: inside the boundary, but nothing grants it, and a boundary grants nothing, so implicit deny.</p>
+</div></details>
+<details><summary>Two <code>AccessDenied</code> messages for the same action: one ends "because no identity-based policy allows the sqs:SendMessage action", the other "with an explicit deny in a resource-based policy". For each, where do you look and what kind of fix is it? (Parts 2, 8)</summary><div class="answer"><p><strong>The first is an implicit deny:</strong> nothing in the caller's user or role policies allows it, so add an allow there. <strong>The second is an explicit deny in the queue's own policy:</strong> another allow on the role changes nothing; change the queue policy's <code>Deny</code>, or meet its condition. Simulate the change before applying it.</p>
+</div></details>
+<details><summary>A Lambda function in account A reads <code>s3://partner-data/file.csv</code>, a bucket in account B. Its role's policy allows <code>s3:GetObject</code> on <code>arn:aws:s3:::partner-data/*</code>, and it still gets <code>AccessDenied</code>. In account A alone the same policy works. Why, and what's the fix? (Part 7)</summary><div class="answer"><p><strong>Across accounts, both sides must allow.</strong> Account A's role policy is right; account B's bucket policy doesn't let A's role in. Add a statement to B's bucket policy with <code>"Principal": {"AWS": "&lt;A's role ARN&gt;"}</code>, <code>s3:GetObject</code> on <code>partner-data/*</code>. If the objects are encrypted with a KMS key, the key policy in B must allow it too.</p>
+</div></details>
+
+<h3>The interview · 60 seconds, spoken</h3>
+<p>"A developer's role has AdministratorAccess, and they still get AccessDenied. How do you find out why?" Say it in three blocks, in this order:</p>
+<div class="tw"><table>
+<thead><tr><th>Block</th><th>What to say</th></tr></thead>
+<tbody>
+<tr><td>1 · how AWS decides</td><td>Every request is checked against every policy that applies. A deny anywhere wins; every guardrail that exists, SCPs, a permissions boundary, a session policy, must also allow; and something must grant it. AdministratorAccess is only a grant, so a guardrail or a deny can still stop it.</td></tr>
+<tr><td>2 · how I find it</td><td>Read the end of the error: it names the policy type, such as "explicit deny in a service control policy" or "no permissions boundary allows". If it doesn't, CloudTrail shows the exact failed call, sometimes a hidden one like kms:Decrypt. Then the policy simulator confirms the cause before I change anything.</td></tr>
+<tr><td>3 · the fix and prevention</td><td>Change the right policy, or for an SCP ask its owners. Then one sentence about Build 12: a permissions boundary that every Interchange role carries, checked with the simulator.</td></tr>
+</tbody></table></div>
+<p>Each block ends with its "because". Say it with a timer, then type what you said.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interchange</p>
+<h2>Where this comes back</h2>
+</div>
+<p>Week 12 creates the first Interchange role, for an EC2 box that gets credentials with no key on disk, <strong>with</strong> the Build 12 boundary. Week 14 brings deliberate failure #3, "AccessDenied that names nothing": a KMS key policy that silently blocks an S3 read, found with CloudTrail and the simulator from Part 8. In Phase 4 the budget and the boundary become Terraform. In Phase 5, IRSA (the older lesson 2.4) is the same evaluation, with a Kubernetes service account as the caller.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Read more</p>
+<h2>From the official docs, and the books on your shelf</h2>
+</div>
+<p>The AWS documentation is the main read for this lesson: the books on the shelf only touch IAM.</p>
+<div class="tw"><table>
+<thead><tr><th>Source</th><th>Section</th><th>With part</th></tr></thead>
+<tbody>
+<tr><td>AWS IAM User Guide</td><td><strong>Policy evaluation logic</strong>, and its page "Determining whether a request is allowed or denied within an account"</td><td>Parts 2, 4: the main read</td></tr>
+<tr><td>AWS IAM User Guide</td><td>Permissions boundaries for IAM entities</td><td>Part 5</td></tr>
+<tr><td>AWS Organizations User Guide</td><td>Service control policies (SCPs)</td><td>Part 5</td></tr>
+<tr><td>AWS IAM User Guide</td><td>Cross-account policy evaluation logic</td><td>Part 7</td></tr>
+<tr><td>AWS IAM User Guide</td><td>Troubleshoot access denied error messages</td><td>Part 8</td></tr>
+<tr><td>Kapoor A., AWS DevOps Simplified (2023)</td><td>Enforcing policies to control service usage (SCPs)</td><td>PDF 267, book p. 244: Part 5</td></tr>
+<tr><td>Kapoor A., AWS DevOps Simplified</td><td>Creating additional users</td><td>PDF 66, book p. 43: background</td></tr>
+</tbody></table></div>
+<p>Links:
+  <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html">Policy evaluation logic</a>,
+  <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html">Permissions boundaries</a>,
+  <a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html">SCPs</a>,
+  <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic-cross-account.html">Cross-account evaluation</a> and
+  <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_access-denied.html">Troubleshoot access denied</a>.</p>
+</section>
+
+<footer>
+<p>Run on this laptop on 22 December 2026 with AWS CLI 2.35.21: Lab 1's <code>AccessDenied</code>, with
+  the account number replaced. Not run yet, because the simulator needs the <code>admin</code> role and your MFA:
+  Labs 2–5 and Build 12; their outputs follow the AWS documentation. The wording of error endings varies by
+  service; some still say only "Access Denied".</p>
+</footer>
+
+</div>
+<script src="../../assets/js/copy-code.js"></script>
+</body>
+</html>
