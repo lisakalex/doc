@@ -180,7 +180,7 @@
 
 <section>
 <div class="sec-head">
-  <p class="eyebrow">Interchange · builds 0 to 4 merged to main in PR #5, 17 Nov</p>
+  <p class="eyebrow">Interchange · builds 0–4 merged to main in PR #5, 17 Nov · builds 5–11 on their own branches</p>
   <h2>Interchange builds</h2>
 </div>
 <ol class="builds">
@@ -216,6 +216,26 @@
     <span class="what"><span class="s done"><strong>Built inside Docker</strong></span>
       <span>Two stages: Maven and the JDK build the jar, the final image has only the JRE and the jar. Allow-list <code>.dockerignore</code> at the root. Rebuild after a Java change 3.4 s, after a POM change 43.5 s; still 359 MB. Branch <code>phase2-build7</code>.</span></span>
     <span class="c">13ae528</span></li>
+  <li><span class="b">8</span>
+    <span class="what"><span class="s done"><strong>One door</strong></span>
+      <span>nginx <code>edge</code> is the only published container (<code>127.0.0.1:18080</code>); <code>reference</code> has no <code>-p</code> and is reached by name on the <code>interchange</code> network. <code>resolver 127.0.0.11</code> plus a variable in <code>proxy_pass</code>, so a new <code>reference</code> IP needs no edge restart. Branch <code>phase2-build8</code>.</span></span>
+    <span class="c">23ac027</span></li>
+  <li><span class="b">9</span>
+    <span class="what"><span class="s done"><strong>Postgres, data in a named volume</strong></span>
+      <span><code>db</code> on <code>postgres:18.7-alpine</code>, on the <code>interchange</code> network, no <code>-p</code>, 512 MiB; data in the named volume <code>interchange-pgdata</code>, password in a gitignored <code>db.env</code>. Trap on purpose (an anonymous volume) and back; <code>pg_dump</code>. Branch <code>phase2-build9</code>.</span></span>
+    <span class="c">8d790db</span></li>
+  <li><span class="b">10</span>
+    <span class="what"><span class="s done"><strong>Registry, release by digest</strong></span>
+      <span>The image names its commit (<code>org.opencontainers.image.revision</code>). A local registry on <code>127.0.0.1:5000</code>; <code>infra/release.sh</code> refuses uncommitted work, tags by commit, pushes, runs <code>reference</code> by digest, and promotes to <code>interchange-prod</code> with the same digest. Branch <code>phase2-build10</code>.</span></span>
+    <span class="c">4913b72, 25e2208</span></li>
+  <li><span class="b">11</span>
+    <span class="what"><span class="s done"><strong>One Compose file</strong></span>
+      <span><code>compose.yaml</code>: <code>edge</code>, <code>reference</code> (by digest) and <code>db</code>; frontend and internal backend networks, <code>service_healthy</code> start order, the volume kept as external. Up in 11 s; 2 orders survive <code>down</code> and <code>up</code>; <code>edge</code> can't resolve <code>db</code>. Typed by you. Branch <code>phase2-build11</code>.</span></span>
+    <span class="c">7e402f8</span></li>
+  <li><span class="b">12</span>
+    <span class="what"><span class="s todo"><strong>A budget first, and a cap for every role</strong></span>
+      <span>Phase 3: a $20 monthly AWS budget with email alerts, and a permissions boundary every Interchange role will carry (no IAM, no Organizations). Next, from lesson 3.1.</span></span>
+    <span class="c">—</span></li>
 </ol>
 </section>
 
