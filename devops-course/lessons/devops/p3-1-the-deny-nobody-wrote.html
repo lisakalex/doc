@@ -278,7 +278,7 @@ the role can:             s3:*   sqs:*        (ec2 is outside the boundary)</cod
 <h2>Five parts, with expected output</h2>
 </div>
 <p>Everything is in <code>~/n31</code>. The simulator only <strong>reads</strong> the policies you give it: nothing is created and nothing costs money. Labs 2–5 use your <code>admin</code> profile, so the first one asks for your MFA code; the CLI then keeps the role's credentials for about an hour.</p>
-<p><strong>Not run yet.</strong> Claude could run Lab 1 only: the <code>default</code> user may not use the simulator (that's Lab 1), and <code>admin</code> needs your MFA. The other outputs are what the documentation says. If yours differ, paste them: that's a finding.</p>
+<p><strong>Run on 27 December</strong>, typed by you with MFA: every output below is real. The run found two bugs in the first version, both fixed: <code>file://</code> in list options, and the Lab 3 query.</p>
 <h3>Lab 1: read a real AccessDenied <span class="muted">· Parts 1, 2, 8</span></h3>
 <div class="code"><code>mkdir ~/n31 &amp;&amp; cd ~/n31
 cat &gt; allow.json &lt;&lt;'EOF'
@@ -382,46 +382,55 @@ git switch -c phase3-build12
 mkdir -p infra/aws</code></div>
 <p class="see">You'll see</p>
 <p><code>Switched to a new branch 'phase3-build12'</code>.</p>
-<h3>Step 2 · the budget files</h3>
-<p>Create <code>infra/aws/budget.json</code>:</p>
+<h3>Step 2 · first, look: is there a budget already?</h3>
+<p>Before creating anything, read what exists. A second $20 budget would only send every alert twice. These two calls change nothing:</p>
+<div class="code"><code>ACCOUNT=$(aws sts get-caller-identity --profile admin --query Account --output text)
+{ aws budgets describe-budgets --profile admin --account-id "$ACCOUNT" \
+    --query 'Budgets[].[BudgetName,BudgetLimit.Amount,BudgetLimit.Unit,TimeUnit,BudgetType]' --output text
+  aws budgets describe-notifications-for-budget --profile admin --account-id "$ACCOUNT" --budget-name monthly-20 \
+    --query 'Notifications[].[NotificationType,ComparisonOperator,Threshold,ThresholdType]' --output text
+} 2&gt;&amp;1 | tee -a ~/b12.txt</code></div>
+<p><code>ACCOUNT=$(…)</code> stays outside the braces, so the variable survives and the MFA prompt shows. Email addresses come from a different call and stay out of the file.</p>
+<p class="see">What it showed on 27 December</p>
+<div class="code"><code>monthly-20	20.0	USD	MONTHLY	COST
+ACTUAL	GREATER_THAN	100.0	None
+ACTUAL	GREATER_THAN	85.0	None
+FORECASTED	GREATER_THAN	100.0	None</code></div>
+<p>The budget already existed: <code>monthly-20</code>, made in the console on 24 October from the monthly template, with three alerts: spent over 85%, spent over 100%, forecast over 100%. <code>None</code> means the threshold type was never set, and the default is <strong>PERCENTAGE</strong>. The first version of this lesson missed it and said "create one". The fix is the habit this step teaches: <strong>look before you create</strong>.</p>
+<h3>Step 3 · write the budget down, as it is</h3>
+<p>The budget exists in AWS but nowhere in Git. Record it, so the repo describes reality; in Phase 4, <code>terraform import</code> does the same job. <code>infra/aws/budget.json</code>:</p>
 <div class="code"><code>{
-  "BudgetName": "interchange-monthly",
-  "BudgetLimit": { "Amount": "20", "Unit": "USD" },
+  "BudgetName": "monthly-20",
+  "BudgetLimit": { "Amount": "20.0", "Unit": "USD" },
   "TimeUnit": "MONTHLY",
   "BudgetType": "COST"
 }</code></div>
-<p>and <code>infra/aws/budget-notifications.json</code>. <code>BUDGET_EMAIL</code> stays a placeholder, so your address never enters Git:</p>
+<p><code>infra/aws/budget-notifications.json</code>, the three alerts in AWS's order. <code>BUDGET_EMAIL</code> stays a placeholder, so your address never enters Git:</p>
 <div class="code"><code>[
-  {
-    "Notification": { "NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN",
-                      "Threshold": 50, "ThresholdType": "PERCENTAGE" },
-    "Subscribers": [ { "SubscriptionType": "EMAIL", "Address": "BUDGET_EMAIL" } ]
-  },
-  {
-    "Notification": { "NotificationType": "FORECASTED", "ComparisonOperator": "GREATER_THAN",
+  { "Notification": { "NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN",
+                      "Threshold": 85, "ThresholdType": "PERCENTAGE" },
+    "Subscribers": [ { "SubscriptionType": "EMAIL", "Address": "BUDGET_EMAIL" } ] },
+  { "Notification": { "NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN",
                       "Threshold": 100, "ThresholdType": "PERCENTAGE" },
-    "Subscribers": [ { "SubscriptionType": "EMAIL", "Address": "BUDGET_EMAIL" } ]
-  }
+    "Subscribers": [ { "SubscriptionType": "EMAIL", "Address": "BUDGET_EMAIL" } ] },
+  { "Notification": { "NotificationType": "FORECASTED", "ComparisonOperator": "GREATER_THAN",
+                      "Threshold": 100, "ThresholdType": "PERCENTAGE" },
+    "Subscribers": [ { "SubscriptionType": "EMAIL", "Address": "BUDGET_EMAIL" } ] }
 ]</code></div>
+<p>and <code>infra/aws/README.md</code>, saying that these files record <code>monthly-20</code> as it exists, adopted in Build 12, and that <code>create-budget</code> must not be run with them.</p>
 <div class="tw"><table>
-<thead><tr><th>Field</th><th>Means</th></tr></thead>
+<thead><tr><th>Alert</th><th>Means</th></tr></thead>
 <tbody>
-<tr><td><code>ACTUAL</code> above 50%</td><td>an email when you've really spent $10 this month</td></tr>
-<tr><td><code>FORECASTED</code> above 100%</td><td>an email when AWS predicts you'll pass $20 by the month's end: the early warning</td></tr>
-<tr><td><code>BudgetType: COST</code></td><td>money, not usage hours</td></tr>
+<tr><td><code>ACTUAL</code> over 85%</td><td>you've really spent $17 this month</td></tr>
+<tr><td><code>ACTUAL</code> over 100%</td><td>you've really spent over $20</td></tr>
+<tr><td><code>FORECASTED</code> over 100%</td><td>AWS predicts you'll pass $20 by the month's end: the early warning</td></tr>
 </tbody></table></div>
-<h3>Step 3 · create the budget</h3>
-<div class="code"><code>ACCOUNT=$(aws sts get-caller-identity --profile admin --query Account --output text)
-sed "s/BUDGET_EMAIL/you@example.com/" infra/aws/budget-notifications.json &gt; /tmp/notif.json
+<p><strong>Only if Step 2 found no budget</strong> would you create one from these files, with your address put in by <code>sed</code> into a copy that's deleted straight after:</p>
+<div class="code"><code>sed "s/BUDGET_EMAIL/you@example.com/" infra/aws/budget-notifications.json &gt; /tmp/notif.json
 aws budgets create-budget --profile admin --account-id "$ACCOUNT" \
-  --budget file://infra/aws/budget.json \
-  --notifications-with-subscribers file:///tmp/notif.json
-rm /tmp/notif.json
-aws budgets describe-budgets --profile admin --account-id "$ACCOUNT" \
-  --query 'Budgets[].[BudgetName,BudgetLimit.Amount,TimeUnit]' --output text</code></div>
-<p>Type <strong>your own email</strong> where it says <code>you@example.com</code>. <code>sed</code> writes a copy with the real address to <code>/tmp</code>, and <code>rm</code> deletes it after use. Budgets themselves cost nothing.</p>
-<p class="see">You'll see</p>
-<p>No output from <code>create-budget</code>, then <code>interchange-monthly	20.0	MONTHLY</code>. AWS sends no email until a threshold is crossed. If <code>create-budget</code> says the budget already exists, someone made one earlier: <code>describe-budgets</code> shows it.</p>
+  --budget file://infra/aws/budget.json --notifications-with-subscribers file:///tmp/notif.json
+rm /tmp/notif.json</code></div>
+<p>Creating a budget needs the IAM action <code>budgets:ModifyBudget</code>, not "CreateBudget": action names and API names don't always match. That's what the AccessDenied says if you try with the <code>default</code> user.</p>
 <h3>Step 4 · the boundary for Interchange roles</h3>
 <p>Create <code>infra/aws/boundary-interchange.json</code>:</p>
 <div class="code"><code>{
@@ -447,29 +456,28 @@ aws budgets describe-budgets --profile admin --account-id "$ACCOUNT" \
 <div class="code"><code>aws accessanalyzer validate-policy --profile admin --policy-type IDENTITY_POLICY \
   --policy-document file://infra/aws/boundary-interchange.json \
   --query 'findings[].[findingType,issueCode]' --output text
-echo '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}' &gt; /tmp/all.json
 aws iam simulate-custom-policy --profile admin \
-  --policy-input-list "$(cat /tmp/all.json)" \
+  --policy-input-list '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}' \
   --permissions-boundary-policy-input-list "$(cat infra/aws/boundary-interchange.json)" \
   --action-names sqs:SendMessage ssm:GetParameter ec2:RunInstances iam:CreateRole \
-  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
-rm /tmp/all.json</code></div>
+  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text</code></div>
 <p><code>accessanalyzer validate-policy</code> checks a policy for errors and risky patterns. A boundary is checked as an <code>IDENTITY_POLICY</code>, because that's its language. The simulator then plays "a role that is allowed everything, with this boundary".</p>
 <p class="see">You'll see</p>
-<p>Possibly one or two <code>SUGGESTION</code> or <code>SECURITY_WARNING</code> lines about the wildcards such as <code>s3:*</code> (read them; they're advice, not errors), and no <code>ERROR</code>. Then:</p>
+<p>On 27 December Access Analyzer printed nothing: no errors, not even a suggestion. Then:</p>
 <div class="code"><code>sqs:SendMessage	allowed
 ssm:GetParameter	allowed
 ec2:RunInstances	implicitDeny
 iam:CreateRole	explicitDeny</code></div>
 <p>Three different answers from one file: allowed inside the boundary, implicit deny outside it, explicit deny where the boundary says so. Even a role with <code>*:*</code> couldn't create roles or launch instances.</p>
 <h3>Step 5 · commit</h3>
-<div class="code"><code>git status --short
-git add infra/aws/budget.json infra/aws/budget-notifications.json infra/aws/boundary-interchange.json
-git commit -m "Build 12: a \$20 budget alarm and a permissions boundary for Interchange roles"
-git push -u origin phase3-build12</code></div>
+<div class="code"><code>{ git add infra/aws
+  git commit -m "Build 12: the budget as code (adopted monthly-20) and a boundary for every role" -- infra/aws
+  git push -u origin phase3-build12
+  git log --oneline -1
+} 2&gt;&amp;1 | tee -a ~/b12.txt</code></div>
 <p class="see">You'll see</p>
-<p>Three new files under <code>infra/aws/</code>, with <code>BUDGET_EMAIL</code> still a placeholder. Then the commit and <code>* [new branch] phase3-build12</code>.</p>
-<p><strong>Done when:</strong> <code>describe-budgets</code> shows <code>interchange-monthly</code> at 20; the simulator gives allowed, allowed, implicitDeny, explicitDeny; and the three files are pushed without your email. In week 12 the first Interchange role is created <strong>with</strong> this boundary; in Phase 4 both files become Terraform.</p>
+<p>Four new files (the README, two budget files, the boundary), then <code>* [new branch] phase3-build12</code> and <code>branch 'phase3-build12' set up to track 'origin/phase3-build12'</code>. Run on 27 December: <code>390979d</code>.</p>
+<p><strong>Done when:</strong> the files describe the budget that really exists, without your email; the simulator gives allowed, allowed, implicitDeny, explicitDeny; and the branch is pushed. In week 12 the first Interchange role is created <strong>with</strong> this boundary; in Phase 4 both become Terraform.</p>
 </section>
 
 <section id="check">
@@ -535,10 +543,9 @@ git push -u origin phase3-build12</code></div>
 </section>
 
 <footer>
-<p>Run on this laptop on 22 December 2026 with AWS CLI 2.35.21: Lab 1's <code>AccessDenied</code>, with
-  the account number replaced. Not run yet, because the simulator needs the <code>admin</code> role and your MFA:
-  Labs 2–5 and Build 12; their outputs follow the AWS documentation. The wording of error endings varies by
-  service; some still say only "Access Denied".</p>
+<p>Lab 1 run on 22 December 2026 with AWS CLI 2.35.21; Labs 2–5 and Build 12 run on 27 December, typed by you with
+  the <code>admin</code> role and MFA. Account numbers replaced. The wording of error endings varies by service; some
+  still say only "Access Denied".</p>
 </footer>
 
 </div>
