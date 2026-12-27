@@ -64,7 +64,7 @@ user/lisakalex          s3:GetObject      arn:aws:s3:::interchange-lab/a.json  t
 <tr><td><strong>context</strong></td><td><code>aws:RequestedRegion</code>, <code>aws:MultiFactorAuthPresent</code></td><td>facts about the request, filled in by AWS</td></tr>
 </tbody></table></div>
 <p>Here is the real request from 22 December, with the account number replaced:</p>
-<div class="code"><code>$ aws iam simulate-custom-policy --policy-input-list file://allow.json --action-names s3:GetObject ...
+<div class="code"><code>$ aws iam simulate-custom-policy --policy-input-list "$(cat allow.json)" --action-names s3:GetObject ...
 An error occurred (AccessDenied) when calling the SimulateCustomPolicy operation:
 User: arn:aws:iam::111122223333:user/lisakalex is not authorized to perform:
 iam:SimulateCustomPolicy on resource: * because no identity-based policy allows
@@ -285,8 +285,8 @@ cat &gt; allow.json &lt;&lt;'EOF'
 {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::interchange-lab/orders/*"}]}
 EOF
 aws sts get-caller-identity --query Arn --output text
-aws iam simulate-custom-policy --policy-input-list file://allow.json --action-names s3:GetObject</code></div>
-<p><code>file://allow.json</code> makes the CLI read the JSON from the file. <code>sts get-caller-identity</code> says who you are; every IAM user may call it.</p>
+aws iam simulate-custom-policy --policy-input-list "$(cat allow.json)" --action-names s3:GetObject</code></div>
+<p><code>"$(cat allow.json)"</code> puts the file's text on the command line as <strong>one</strong> argument; the quotes keep it in one piece. Don't use <code>file://allow.json</code> here: this option takes a <em>list</em> of policies, and AWS CLI v2 then sends the file as one policy per character (<code>InvalidInput … Policy input list item 1 has invalid content</code>), or, with two files, sends the text <code>file://allow.json</code> itself. Found in the lab on 27 December. <code>sts get-caller-identity</code> says who you are; every IAM user may call it.</p>
 <p class="see">You'll see</p>
 <div class="code"><code>arn:aws:iam::&lt;your account&gt;:user/lisakalex
 
@@ -295,7 +295,7 @@ An error occurred (AccessDenied) when calling the SimulateCustomPolicy operation
 <h3>Lab 2: allowed, and the default <span class="muted">· Parts 2, 3</span></h3>
 <div class="code"><code>aws iam simulate-custom-policy --profile admin \
   --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
-  --policy-input-list file://allow.json \
+  --policy-input-list "$(cat allow.json)" \
   --action-names s3:GetObject s3:PutObject \
   --resource-arns arn:aws:s3:::interchange-lab/orders/1.json</code></div>
 <div class="tw"><table>
@@ -316,7 +316,7 @@ s3:PutObject	implicitDeny</code></div>
 EOF
 aws iam simulate-custom-policy --profile admin \
   --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
-  --policy-input-list file://allow.json file://deny.json \
+  --policy-input-list "$(cat allow.json)" "$(cat deny.json)" \
   --action-names s3:GetObject \
   --resource-arns arn:aws:s3:::interchange-lab/orders/1.json arn:aws:s3:::interchange-lab/orders/2.json</code></div>
 <p class="see">You'll see</p>
@@ -332,8 +332,8 @@ cat &gt; boundary.json &lt;&lt;'EOF'
 EOF
 aws iam simulate-custom-policy --profile admin \
   --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
-  --policy-input-list file://admin-ish.json \
-  --permissions-boundary-policy-input-list file://boundary.json \
+  --policy-input-list "$(cat admin-ish.json)" \
+  --permissions-boundary-policy-input-list "$(cat boundary.json)" \
   --action-names s3:GetObject sqs:SendMessage ec2:RunInstances iam:CreateUser</code></div>
 <p class="see">You'll see</p>
 <div class="code"><code>s3:GetObject	allowed
@@ -349,7 +349,7 @@ for r in eu-west-2 us-east-1; do
   echo "$r:"
   aws iam simulate-custom-policy --profile admin \
     --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
-    --policy-input-list file://admin-ish.json file://london.json \
+    --policy-input-list "$(cat admin-ish.json)" "$(cat london.json)" \
     --action-names sqs:SendMessage \
     --context-entries "ContextKeyName=aws:RequestedRegion,ContextKeyValues=$r,ContextKeyType=string"
 done</code></div>
@@ -448,8 +448,8 @@ aws budgets describe-budgets --profile admin --account-id "$ACCOUNT" \
   --query 'findings[].[findingType,issueCode]' --output text
 echo '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}' &gt; /tmp/all.json
 aws iam simulate-custom-policy --profile admin \
-  --policy-input-list file:///tmp/all.json \
-  --permissions-boundary-policy-input-list file://infra/aws/boundary-interchange.json \
+  --policy-input-list "$(cat /tmp/all.json)" \
+  --permissions-boundary-policy-input-list "$(cat infra/aws/boundary-interchange.json)" \
   --action-names sqs:SendMessage ssm:GetParameter ec2:RunInstances iam:CreateRole \
   --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
 rm /tmp/all.json</code></div>
