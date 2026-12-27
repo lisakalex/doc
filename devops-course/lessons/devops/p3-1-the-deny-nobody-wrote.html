@@ -315,13 +315,14 @@ s3:PutObject	implicitDeny</code></div>
 {"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"s3:*","Resource":"arn:aws:s3:::interchange-lab/orders/1.json"}]}
 EOF
 aws iam simulate-custom-policy --profile admin \
-  --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text \
+  --query 'EvaluationResults[].ResourceSpecificResults[].[EvalResourceName,EvalResourceDecision]' --output text \
   --policy-input-list "$(cat allow.json)" "$(cat deny.json)" \
   --action-names s3:GetObject \
   --resource-arns arn:aws:s3:::interchange-lab/orders/1.json arn:aws:s3:::interchange-lab/orders/2.json</code></div>
 <p class="see">You'll see</p>
-<div class="code"><code>s3:GetObject	explicitDeny
-s3:GetObject	allowed</code></div>
+<div class="code"><code>arn:aws:s3:::interchange-lab/orders/1.json	explicitDeny
+arn:aws:s3:::interchange-lab/orders/2.json	allowed</code></div>
+<p><strong>The query goes one level deeper here.</strong> The simulator gives one <code>EvaluationResult</code> per <em>action</em>; its <code>EvalDecision</code> sums up all resources, and any explicit deny makes it <code>explicitDeny</code>. The per-object answers are inside, in <code>ResourceSpecificResults</code>. With the Lab 2 query you would see only <code>s3:GetObject explicitDeny</code> (found in the lab on 27 December).</p>
 <p>One line per resource: <code>1.json</code> matches the deny, <code>2.json</code> doesn't. The allow still matches <code>1.json</code>; it just doesn't count.</p>
 <h3>Lab 4: the boundary grants nothing <span class="muted">· Part 5</span></h3>
 <div class="code"><code>cat &gt; admin-ish.json &lt;&lt;'EOF'
