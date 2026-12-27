@@ -13,7 +13,7 @@
 <div class="wrap">
 
 <header class="masthead">
-<p class="eyebrow">Updated 21 Dec 2026 · Week 11 of 24 from 23 Nov · Phase 2, containers, properly</p>
+<p class="eyebrow">Updated 27 Dec 2026 · Week 11 of 24 · Phase 3, AWS, mechanism first · Phase 2 stages finishing alongside</p>
 <h1>Course progress</h1>
 <p class="lede">Every lesson has seven stages, and one lesson is finished before the next starts.
   This page shows where each lesson stands, and where the Interchange build stands.</p>
@@ -142,7 +142,7 @@
   <td><span class="s done"><small>read 9 Dec</small></span></td><td><span class="s done"><small>Parts 1–2, 13 Dec; Part 3, 15 Dec (1, ½, ½; v17 path ½, 0, 0); Part 4 (1, 1, prune ½); Part 5, 16 Dec (read together, not scored)</small></span></td><td><span class="s done"><small>done 10 Dec: 38 dangling, 9.7 GB</small></span></td>
   <td><span class="s done"><small>Build 9 ✓ 18 Dec: <code>db</code> on <code>interchange</code>, named volume, no <code>-p</code>; trap on purpose and back (2); <code>pg_dump</code>; <code>run.sh</code> committed and pushed</small></span></td><td><span class="s done"><small>2¼/5, 15 Dec (at work, from memory)</small></span></td>
   <td><span class="s done"><small>¾, 22 Dec (cold ½, 16 Dec): recovery missed the pg_dump, a volume can't be renamed</small></span></td><td><span class="s todo"></span></td></tr>
-<tr class="current"><th scope="row"><span class="n">2.5</span>Registries</th>
+<tr><th scope="row"><span class="n">2.5</span>Registries</th>
   <td><span class="s done"><small>read 14 Dec; warm-up review ¾, ¾, ½</small></span></td><td><span class="s done"><small>Parts 1–5 and clean-up, 21 Dec (walkthrough: Claude ran it, read together)</small></span></td><td><span class="s done"><small>done 15 Dec: all tags, 16 untagged, local build RepoDigests []</small></span></td>
   <td><span class="s done"><small>Build 10, 21 Dec</small></span></td><td><span class="s done"><small>2¾/5, 22 Dec (Q1 ¾ with the lesson open: ask cold in the review; Q2 ¾, Q3 ½, Q4 ¼, Q5 ½)</small></span></td>
   <td><span class="s todo"></span></td><td><span class="s todo"></span></td></tr>
@@ -150,9 +150,26 @@
   <td><span class="s done"><small>written and read 21 Dec</small></span></td><td><span class="s done"><small>Labs 1–5 and clean-up, 21 Dec (walkthrough: Claude ran it, read together); extra: <code>restart</code> kept the old port, <code>inspect</code> showed the password</small></span></td><td><span class="s done"><small>done 21 Dec (Claude ran it, read together): dashboard stack, one door, backend internal, service_healthy, secrets as files</small></span></td>
   <td><span class="s done"><small>Build 11 ✓ 22 Dec (typed at home): one <code>compose.yaml</code>, by digest, frontend/backend, external volume; 2 orders after down and up; pushed</small></span></td><td><span class="s todo"></span></td>
   <td><span class="s todo"></span></td><td><span class="s todo"></span></td></tr>
-<tr><th scope="row"><span class="n">3.1</span>IAM</th>
+<tr class="phase"><td colspan="8">Phase 3 · AWS, mechanism first · weeks 11–14, started 22 Dec</td></tr>
+<tr class="current"><th scope="row"><span class="n">3.1</span>IAM</th>
   <td><span class="s done"><small>read 23–27 Dec, plus AWS docs; Part 5 answered right (a boundary grants nothing)</small></span></td><td><span class="s done"><small>Labs 1–5 ✓ 27 Dec (typed, with MFA): all three answers, a boundary, a region condition. Found 2 lesson bugs: <code>file://</code> in list options, Lab 3 query; fixed</small></span></td><td><span class="s todo"><small>look only, if you have AWS at work</small></span></td>
   <td><span class="s todo"><small>Build 12: $20 budget, boundary; next</small></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td></tr>
+<tr><th scope="row"><span class="n">3.2</span>Roles and IMDS</th>
+  <td><span class="s todo"><small>planned</small></span></td><td><span class="s todo"></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td></tr>
+<tr><th scope="row"><span class="n">3.3</span>VPC</th>
+  <td><span class="s todo"><small>planned</small></span></td><td><span class="s todo"></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td></tr>
+<tr><th scope="row"><span class="n">3.4</span>S3 and KMS</th>
+  <td><span class="s todo"><small>planned</small></span></td><td><span class="s todo"></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td></tr>
+<tr><th scope="row"><span class="n">3.5</span>Cost</th>
+  <td><span class="s todo"><small>planned</small></span></td><td><span class="s todo"></span></td><td><span class="s todo"></span></td>
+  <td><span class="s todo"></span></td><td><span class="s todo"></span></td>
   <td><span class="s todo"></span></td><td><span class="s todo"></span></td></tr>
 </tbody>
 </table>
@@ -204,7 +221,7 @@
 
 <section>
 <div class="sec-head">
-  <p class="eyebrow">Phase 2 · weeks 7–10 · six lessons</p>
+  <p class="eyebrow">Phase 2 · weeks 7–11 · six lessons</p>
   <h2>Phase 2, day by day</h2>
 </div>
 <p class="note">Weekdays: read and look at servers at work, about an hour at home. Weekends: labs and builds.
@@ -248,7 +265,7 @@
 <tr><th scope="row">Fri 18</th><td>Not recorded: 2.6 at work, 2.4 interview again, 2.3 review, read 2.6 moved to Mon 21</td><td>Build 9 steps 4B–6 ✓ (morning: trap on purpose and back, <code>pg_dump</code>, <code>run.sh</code> committed), branch pushed. Lesson 2.5 v2 (walkthrough) written; Parts 1–2 read (hash and digest: answered). 2.5 lab: moved to Sat 19</td></tr>
 <tr><th scope="row">Sat 19</th><td></td><td>Not recorded: 2.5 v2 Parts 3–9, the lab, Build 10 and the questions moved to Sun 20</td></tr>
 <tr><th scope="row">Sun 20</th><td></td><td>Not recorded: the 2.5 lab, Build 10 and the questions moved to Mon 21</td></tr>
-<tr class="phase"><td colspan="3">Week 11 · 21–27 Dec · finish 2.5 and 2.6</td></tr>
+<tr class="phase"><td colspan="3">Week 11 · 21–27 Dec · finish 2.5 and 2.6 · Phase 3 starts: 3.1</td></tr>
 <tr class="cols"><th scope="col">Day</th><th scope="col">At work</th><th scope="col">At home</th></tr>
 <tr><th scope="row">Mon 21</th><td>2.5 lab ✓ (walkthrough). 2.6 at work ✓: the dashboard Compose stack. Lesson 2.6 written. 2.4 interview again, 2.3 review: moved to Tue 22</td><td>Build 10 ✓ (at work, walkthrough; branch pushed). Read 2.6 ✓; 2.6 lab ✓ (walkthrough, a day early). 2.5 questions: moved to Tue 22</td></tr>
 <tr><th scope="row">Tue 22</th><td>At home today: 2.5 questions ✓ 2¾/5; 2.4 interview ✓ ¾; 2.3 review ½ (again Sat 26); 2.4 review: moved to Wed 23</td><td>Build 11 ✓ (typed, a day early; phase2-build11 pushed). 2.5 interview</td></tr>
@@ -257,7 +274,21 @@
 <tr><th scope="row">Fri 25</th><td></td><td>Christmas: nothing planned</td></tr>
 <tr><th scope="row">Sat 26</th><td></td><td>Not recorded: 2.3 review again and 2.6 review moved to Tue 29; 3.1 lab done Sun 27</td></tr>
 <tr class="current"><th scope="row">Sun 27</th><td></td><td>3.1 read ✓ (Parts 6–8 and AWS docs; IAM compared with Linux, RBAC, ABAC). 3.1 lab ✓ Labs 1–5 (typed, MFA; 2 lesson bugs found and fixed). Build 12: next</td></tr>
-<tr class="phase"><td colspan="3">Week 12 · 28 Dec–3 Jan · Phase 3: IAM, then the network</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<div class="sec-head">
+  <p class="eyebrow">Phase 3 · weeks 11–14 · five lessons</p>
+  <h2>Phase 3, day by day</h2>
+</div>
+<p class="note">IAM, roles and IMDS, VPC, S3 and KMS, cost. Phase 3 began on 22 Dec, a day late; its first week (21–27 Dec) is in the Phase 2 table above, because the Phase 2 stages were still finishing. Christmas falls here: the calendar lets Phase 3 slip rather than squeeze Phase 5.</p>
+<div class="grid-box">
+<table class="stages">
+<tbody>
+<tr class="phase"><td colspan="3">Week 12 · 28 Dec–3 Jan · 3.1 to finish, then 3.2</td></tr>
 <tr class="cols"><th scope="col">Day</th><th scope="col">At work</th><th scope="col">At home</th></tr>
 <tr><th scope="row">Mon 28</th><td></td><td>Build 12 if not done Sun 27. 2.5 interview (cold); 2.6 questions; 2.6 interview</td></tr>
 <tr><th scope="row">Tue 29</th><td></td><td>3.1 questions; 2.5 review (Q1 cold); 2.4 review; 2.3 review again; 2.6 review</td></tr>
