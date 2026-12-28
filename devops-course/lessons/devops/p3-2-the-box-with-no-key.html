@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Box With No Key</title>
+<meta name="claude:search" content="A guided lesson on where AWS credentials come from: IAM roles against users, instance profiles, the instance metadata service (IMDS), IMDSv2 tokens and SSRF. Eight short parts with diagrams, a lab, a step-by-step EC2 build, questions and an interview answer.">
+<link rel="icon" href="../../assets/img/favicon-lesson.svg">
+<link rel="stylesheet" href="../../assets/fonts/fonts.css">
+<link rel="stylesheet" href="../../assets/css/lesson.css">
+<link rel="stylesheet" href="../../assets/css/pages/p3-2-the-box-with-no-key.css">
+</head>
+<body>
+<div class="wrap">
+<header class="masthead">
+<p class="eyebrow">Phase 3 · Lesson 3.2 · the walkthrough</p>
+<h1>The Box With No Key</h1>
+<p class="lede">Your laptop has an AWS key saved in a file. A server shouldn't. Yet an app on an EC2 server
+  can call AWS with no key in its code, its config or its disk. This lesson is where its credentials
+  come from, and how one careless web request can give them away.</p>
+<div class="facts">
+<span class="fact">read one part at a time</span>
+<span class="fact">the lab creates nothing</span>
+<span class="fact">Build 13 runs one small server, about 2 US cents an hour</span>
+</div>
+</header>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Short on time?</p>
+<h2>The whole lesson in three words</h2>
+</div>
+<ol class="lines">
+<li><strong>Role.</strong> The server is given a role, not a key. AWS creates temporary keys for that role and replaces them before they expire.</li>
+<li><strong>Address.</strong> The app collects those keys from <code>169.254.169.254</code>, the instance metadata service, <strong>IMDS</strong>. Only the server itself is meant to reach it.</li>
+<li><strong>Token.</strong> An attacker may trick the app into fetching that address for them. IMDSv2 asks for a token first, which stops most of those tricks.</li>
+</ol>
+<p>For a first quick read, take Parts 1, 3 and 5. The rest can wait for the full read. Each part ends with a dashed line: that's the place to stop.</p>
+<ol class="parts">
+<li><a href="#p1">A user has a key, a role has none</a></li>
+<li><a href="#p2">A role has two policies</a></li>
+<li><a href="#p3">How the role reaches the server</a></li>
+<li><a href="#p4">What IMDS hands out</a></li>
+<li><a href="#p5">The careless request: SSRF</a></li>
+<li><a href="#p6">IMDSv2: ask for a token first</a></li>
+<li><a href="#p7">Which credentials win</a></li>
+<li><a href="#p8">When it doesn't work</a></li>
+<li><a href="#lab">The lab, with expected output</a></li>
+<li><a href="#build">Build 13, step by step</a></li>
+<li><a href="#check">Questions and the interview</a></li>
+</ol>
+</section>
+
+<section id="p1">
+<div class="sec-head">
+<p class="eyebrow">Part 1</p>
+<h2>A user has a key, a role has none</h2>
+</div>
+<p>Every AWS request must be signed with credentials. There are two kinds:</p>
+<div class="tw"><table>
+<thead><tr><th></th><th>IAM user</th><th>IAM role</th></tr></thead>
+<tbody>
+<tr><td><strong>credentials</strong></td><td>an access key that works until someone deletes it</td><td>none of its own. AWS makes <strong>temporary</strong> ones each time the role is taken on</td></tr>
+<tr><td><strong>parts</strong></td><td>key ID and secret</td><td>key ID, secret <strong>and a session token</strong></td></tr>
+<tr><td><strong>key ID starts with</strong></td><td><code>AKIA</code></td><td><code>ASIA</code></td></tr>
+<tr><td><strong>expires</strong></td><td>never</td><td>after minutes or hours</td></tr>
+<tr><td><strong>who uses it</strong></td><td>one person or program</td><td>anyone its trust policy lets in, one session each</td></tr>
+</tbody></table></div>
+<p>"Assume a role" means <strong>take on</strong> a role, as in "she assumed the role of CEO". You already do this. Your <code>default</code> profile is the user, with a key in a file. Your <code>admin</code> profile takes on a role, after your MFA code:</p>
+<div class="code"><code>default   arn:aws:iam::111122223333:user/lisakalex
+admin     arn:aws:sts::111122223333:assumed-role/admin/&lt;session name&gt;</code></div>
+<p><strong>Why not copy a user's key to the server?</strong> The key would sit on the disk, in backups and in every image made from that disk. It never expires, so a copy taken today still works next year. And someone would have to rotate it by hand on every server.</p>
+<p class="pause">Stop here. Clear on why a stolen temporary key is a smaller problem than a stolen user key? Then Part 2.</p>
+</section>
+
+<section id="p2">
+<div class="sec-head">
+<p class="eyebrow">Part 2</p>
+<h2>A role has two policies</h2>
+</div>
+<p>Two separate questions, two separate documents:</p>
+<div class="tw"><table>
+<thead><tr><th>Policy</th><th>Question it answers</th><th>For our server</th></tr></thead>
+<tbody>
+<tr><td><strong>trust policy</strong></td><td><strong>who</strong> may take on this role?</td><td>the EC2 service</td></tr>
+<tr><td><strong>permissions policy</strong></td><td><strong>what</strong> may the role do?</td><td>read one kind of setting from Parameter Store</td></tr>
+</tbody></table></div>
+<p>The trust policy for a server's role:</p>
+<div class="code"><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Service": "ec2.amazonaws.com" },
+    "Action": "sts:AssumeRole"
+  }]
+}</code></div>
+<div class="tw"><table>
+<thead><tr><th>Piece</th><th>Means</th></tr></thead>
+<tbody>
+<tr><td><code>Principal</code></td><td>who may take on the role. In lesson 3.1 you saw this field in bucket policies: a trust policy is a resource policy, and the resource is the role</td></tr>
+<tr><td><code>Service: ec2.amazonaws.com</code></td><td>the EC2 service, on behalf of a server. Not a person, and not another account</td></tr>
+<tr><td><code>sts:AssumeRole</code></td><td>the call that swaps "I'm allowed in" for temporary credentials. STS is the Security Token Service</td></tr>
+</tbody></table></div>
+<p>Everything from lesson 3.1 still applies to the permissions side: a deny wins, a boundary is a ceiling, and something must grant the action.</p>
+<p class="pause">Stop here. Can you say which policy answers "who", and which answers "what"? Then Part 3.</p>
+</section>
+
+<section id="p3">
+<div class="sec-head">
+<p class="eyebrow">Part 3</p>
+<h2>How the role reaches the server</h2>
+</div>
+<p>You can't attach a role to a server directly. Between them sits an <strong>instance profile</strong>, a small holder with exactly one role in it. The server is given the holder. Read the picture from top to bottom:</p>
+<figure class="gates" aria-label="Diagram: how a role reaches an app. 1, the role with its trust and permissions policies. 2, the instance profile holds one role. 3, the EC2 server is launched with that profile. 4, IMDS at 169.254.169.254 offers temporary keys to the server. 5, the AWS SDK in the app collects them. 6, the app sends a signed request to AWS, which evaluates the role's policies.">
+  <div class="g"><div class="n">1</div><div class="box">The role<small>trust policy: EC2 may take it on · permissions: what it may do</small></div><div class="box">you create it</div></div>
+  <div class="g"><div class="n">2</div><div class="box">The instance profile<small>a holder, with one role inside</small></div><div class="box">you create it<small>the console does it for you</small></div></div>
+  <div class="g"><div class="n">3</div><div class="box">The EC2 server<small>launched with the instance profile</small></div><div class="box">you launch it</div></div>
+  <div class="g"><div class="n">4</div><div class="box">IMDS, 169.254.169.254<small>offers temporary keys for the role</small></div><div class="box ok">AWS does this<small>and replaces them in time</small></div></div>
+  <div class="g"><div class="n">5</div><div class="box">The AWS SDK or CLI in your app<small>asks IMDS for the keys, keeps them in memory</small></div><div class="box ok">automatic<small>no code from you</small></div></div>
+  <div class="g"><div class="n">6</div><div class="box">A signed request to AWS<small>as assumed-role/&lt;role&gt;/&lt;instance id&gt;</small></div><div class="box ok">IAM decides<small>as in lesson 3.1</small></div></div>
+</figure>
+<p><strong>Why the holder is easy to miss:</strong> when you create an EC2 role in the console, it makes an instance profile with the same name, silently. With the CLI or Terraform you create both, and forgetting the profile is a common first mistake.</p>
+<p><strong>The person who launches the server needs <code>iam:PassRole</code>.</strong> It means "may hand this role to a service". Without that check, a developer who may only launch servers could launch one with an admin role, log in to it, and become an admin.</p>
+<p class="pause">Stop here. Can you name the holder between the role and the server? Then Part 4.</p>
+</section>
+
+<section id="p4">
+<div class="sec-head">
+<p class="eyebrow">Part 4</p>
+<h2>What IMDS hands out</h2>
+</div>
+<p><code>169.254.169.254</code> is a <strong>link-local</strong> address: it isn't on the internet, and routers don't pass it on. On an EC2 server, AWS itself answers there, over plain HTTP. It tells the server about itself:</p>
+<div class="tw"><table>
+<thead><tr><th>Path under <code>/latest/meta-data/</code></th><th>Answers</th></tr></thead>
+<tbody>
+<tr><td><code>instance-id</code></td><td>which server am I?</td></tr>
+<tr><td><code>placement/region</code></td><td>where am I running?</td></tr>
+<tr><td><code>iam/security-credentials/</code></td><td>the <strong>name</strong> of my role</td></tr>
+<tr><td><code>iam/security-credentials/&lt;role&gt;</code></td><td>the <strong>temporary keys</strong> for it</td></tr>
+</tbody></table></div>
+<p>The last one returns this. The values here are AWS's own documentation examples:</p>
+<div class="code"><code>{
+  "Code" : "Success",
+  "LastUpdated" : "2012-04-26T16:39:16Z",
+  "Type" : "AWS-HMAC",
+  "AccessKeyId" : "ASIAIOSFODNN7EXAMPLE",
+  "SecretAccessKey" : "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+  "Token" : "token",
+  "Expiration" : "2017-05-17T15:09:54Z"
+}</code></div>
+<p><strong>Rotation is AWS's job.</strong> New keys appear at least five minutes before the old ones expire. The SDK fetches them again by itself, so the app never restarts for a key change.</p>
+<p><strong>Notice what's missing: a password.</strong> IMDS doesn't ask who you are. Its rule is only "the request came from this server". Any process on the server can ask, and so can anything that makes the server ask on its behalf. That's Part 5.</p>
+<p class="pause">Stop here. Clear on what IMDS checks, and what it doesn't? Then Part 5.</p>
+</section>
+
+<section id="p5">
+<div class="sec-head">
+<p class="eyebrow">Part 5</p>
+<h2>The careless request: SSRF</h2>
+</div>
+<p>Say your app has a helpful feature: the user gives a link to a picture, and the <strong>server</strong> downloads it.</p>
+<div class="code"><code>https://shop.example/preview?url=https://pictures.example/cat.jpg</code></div>
+<p>Now someone sends a different link:</p>
+<div class="code"><code>https://shop.example/preview?url=http://169.254.169.254/latest/meta-data/iam/security-credentials/shop-role</code></div>
+<p>The attacker can't reach that address. The server can. It fetches the page and shows the result: its own temporary keys. This is <strong>SSRF</strong>, server-side request forgery: making a server send a request you chose.</p>
+<figure class="gates" aria-label="Diagram: SSRF against IMDSv1. 1, the attacker sends the app a link to the metadata address. 2, the app fetches it with a plain GET. 3, IMDSv1 sees a request from the server and answers with keys. 4, the app returns the keys to the attacker. 5, the attacker calls AWS as the role from their own computer.">
+  <div class="g"><div class="n">1</div><div class="box">Attacker sends the app a link<small>url=http://169.254.169.254/…</small></div><div class="box">an ordinary web request</div></div>
+  <div class="g"><div class="n">2</div><div class="box">The app fetches the link<small>a plain GET, from the server itself</small></div><div class="box bad">the bug<small>any address is accepted</small></div></div>
+  <div class="g"><div class="n">3</div><div class="box">IMDSv1 answers<small>"it came from this server, so it's fine"</small></div><div class="box bad">keys returned</div></div>
+  <div class="g"><div class="n">4</div><div class="box">The app shows the answer to the attacker</div><div class="box bad">keys leave the server</div></div>
+  <div class="g"><div class="n">5</div><div class="box">The attacker calls AWS as the role<small>from their own computer, until the keys expire</small></div><div class="box bad">everything the role may do</div></div>
+</figure>
+<p><strong>This is how Capital One lost data in 2019:</strong> about 100 million people in the US and 6 million in Canada. A misconfigured web application firewall was made to fetch the metadata address. Its role could list and read S3 buckets, so the stolen keys could too.</p>
+<p><strong>Two separate failures:</strong> the keys could be fetched, and the role could read far too much. Part 6 fixes the first. A narrow permissions policy limits the second.</p>
+<p class="pause">Stop here. Can you say why the attacker needs the server to make the request? Then Part 6.</p>
+</section>
+
+<section id="p6">
+<div class="sec-head">
+<p class="eyebrow">Part 6</p>
+<h2>IMDSv2: ask for a token first</h2>
+</div>
+<p>Version 1 answered any GET. Version 2 needs two steps:</p>
+<div class="code"><code>TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token \
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+curl -s -H "X-aws-ec2-metadata-token: $TOKEN" \
+  http://169.254.169.254/latest/meta-data/instance-id</code></div>
+<div class="tw"><table>
+<thead><tr><th>Piece</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>-X PUT …/latest/api/token</code></td><td>asks for a session token. It must be a <strong>PUT</strong>, not a GET</td></tr>
+<tr><td><code>…-ttl-seconds: 300</code></td><td>how long the token lives: 1 second to 6 hours</td></tr>
+<tr><td><code>-H "X-aws-ec2-metadata-token: …"</code></td><td>shows the token on each later request</td></tr>
+</tbody></table></div>
+<p><strong>Why that stops most SSRF.</strong> The attacker usually controls only the <strong>address</strong> of a GET. They'd now need the app to send a PUT, add a header, read the answer, and send that answer back in another header. A "download this picture" feature does none of that.</p>
+<p>Two more locks come with it:</p>
+<div class="tw"><table>
+<thead><tr><th>Lock</th><th>What it stops</th></tr></thead>
+<tbody>
+<tr><td>A PUT with an <code>X-Forwarded-For</code> header is refused</td><td>proxies add that header, so a request passed on by an open proxy fails</td></tr>
+<tr><td><strong>Hop limit</strong> 1: the reply to the PUT may cross only one network step</td><td>the token can't travel past the server itself</td></tr>
+</tbody></table></div>
+<p><strong>The hop limit and Docker.</strong> A container on a bridge network is one step further away. With hop limit 1 the token reply never arrives there, so an SDK in the container hangs, then says it has no credentials. Amazon Linux 2023 therefore defaults to 2. Set 1 when nothing in a container needs the server's role.</p>
+<p><strong>The settings:</strong> <code>HttpTokens=required</code> switches version 1 off; a GET without a token gets <code>401</code>. <code>HttpTokens=optional</code> leaves both on, so the hole stays open.</p>
+<p><strong>What IMDSv2 doesn't fix:</strong> someone who can run commands on the server can do the PUT too. Then only the role's narrow permissions protect you.</p>
+<p class="pause">Stop here. Clear on what the PUT adds? Then Part 7.</p>
+</section>
+
+<section id="p7">
+<div class="sec-head">
+<p class="eyebrow">Part 7</p>
+<h2>Which credentials win</h2>
+</div>
+<p>The SDK and the CLI look in several places and use the <strong>first</strong> credentials they find. Shortened, the order is:</p>
+<ol class="lines">
+<li><strong>Environment variables</strong>, such as <code>AWS_ACCESS_KEY_ID</code></li>
+<li><strong>The files in <code>~/.aws</code></strong>, on your laptop: your user key and the <code>admin</code> profile</li>
+<li><strong>The container's role</strong>, on ECS and similar</li>
+<li><strong>The server's role, from IMDS</strong></li>
+</ol>
+<p><strong>The same code works in both places.</strong> On your laptop it stops at the files. On the server it finds nothing until it reaches IMDS. You don't write an <code>if</code> for it.</p>
+<p><strong>The trap:</strong> IMDS is <strong>last</strong>. If someone once ran <code>aws configure</code> on the server, that old key wins, and the role is ignored without a warning. So "I gave the role permission and nothing changed" often means the app isn't using the role at all.</p>
+<p>One command shows who you really are, whatever the source:</p>
+<div class="code"><code>aws sts get-caller-identity --query Arn --output text</code></div>
+<p class="pause">Stop here. If a server has both a role and an old key file, which one does the CLI use? Then Part 8.</p>
+</section>
+
+<section id="p8">
+<div class="sec-head">
+<p class="eyebrow">Part 8</p>
+<h2>When it doesn't work</h2>
+</div>
+<p>There are two different failures, and the message tells them apart:</p>
+<div class="tw"><table>
+<thead><tr><th>You see</th><th>Means</th><th>Look at</th></tr></thead>
+<tbody>
+<tr><td><code>Unable to locate credentials</code></td><td><strong>no keys at all</strong>: IAM was never asked</td><td>is there an instance profile, is IMDS on, is it a container with hop limit 1?</td></tr>
+<tr><td><code>AccessDenied … assumed-role/&lt;role&gt;/i-…</code></td><td>the keys work, and <strong>the role may not do this</strong></td><td>the role's permissions, then lesson 3.1's method</td></tr>
+<tr><td><code>AccessDenied … user/&lt;name&gt;</code></td><td>the wrong identity: an old key won</td><td>environment variables and <code>~/.aws</code> on the server</td></tr>
+</tbody></table></div>
+<p><strong>Start with <code>get-caller-identity</code>.</strong> It splits the problem in half: no credentials, the wrong ones, or the right ones without permission.</p>
+<p><strong>Changes can take a moment.</strong> IAM is eventually consistent: a new instance profile may not be visible to EC2 for some seconds. To change what a server may do, edit the role's policy, or give the server another instance profile. Taking the role out of the profile can take up to an hour to have an effect.</p>
+<p class="pause">That's the whole lesson. Next: the lab.</p>
+</section>
+
+<section id="lab">
+<div class="sec-head">
+<p class="eyebrow">Lab</p>
+<h2>Four parts, on your laptop</h2>
+</div>
+<p>The lab only reads. It creates nothing and costs nothing. Lab 1 and Lab 3 were run on 28 December, so their output is real. Labs 2 and 4 need your MFA, so their output is what to expect. The server itself comes in Build 13.</p>
+<h3>Lab 1: where your laptop's key comes from <span class="muted">· Parts 1, 7</span></h3>
+<div class="code"><code>aws configure list</code></div>
+<p>This hides the keys except their last four characters. Leave out <code>tee</code> here, so not even those are saved.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>NAME       : VALUE                    : TYPE             : LOCATION
+profile    : &lt;not set&gt;                : None             : None
+access_key : ****************&lt;last 4&gt; : shared-credentials-file :
+secret_key : ****************&lt;last 4&gt; : shared-credentials-file :
+region     : us-east-1                : config-file      : ~/.aws/config</code></div>
+<p>Look at <code>TYPE</code>. <code>shared-credentials-file</code> means a key saved on this disk. In Build 13 the same command on the server says <code>iam-role</code>.</p>
+<h3>Lab 2: user, then role <span class="muted">· Part 1</span></h3>
+<div class="code"><code>aws sts get-caller-identity --profile admin --query Arn --output text
+{ aws sts get-caller-identity --query Arn --output text
+  aws sts get-caller-identity --profile admin --query Arn --output text
+} 2&gt;&amp;1 | tee -a ~/n32.txt</code></div>
+<p>The first line is there only to ask for your MFA code outside the braces, where you can see the prompt.</p>
+<p class="see">Expected</p>
+<div class="code"><code>arn:aws:iam::&lt;your account&gt;:user/lisakalex
+arn:aws:sts::&lt;your account&gt;:assumed-role/admin/&lt;session name&gt;</code></div>
+<p><code>iam … user</code> against <code>sts … assumed-role</code>: the same person, two identities. The second one expires.</p>
+<h3>Lab 3: IMDS isn't here <span class="muted">· Part 4</span></h3>
+<div class="code"><code>{ curl -sS -m 5 http://169.254.169.254/latest/meta-data/
+  echo "exit $?"
+} 2&gt;&amp;1 | tee -a ~/n32.txt</code></div>
+<p><code>-m 5</code> gives up after 5 seconds. <code>-sS</code> hides the progress bar but keeps errors.</p>
+<p class="see">You'll see</p>
+<div class="code"><code>curl: (28) Connection timed out after 5002 milliseconds
+exit 28</code></div>
+<p>Nothing answers at that address on your network. The same command on an EC2 server gets an answer from AWS.</p>
+<h3>Lab 4: read a real trust policy <span class="muted">· Part 2</span></h3>
+<div class="code"><code>aws iam get-role --profile admin --role-name admin \
+  --query 'Role.AssumeRolePolicyDocument' 2&gt;&amp;1 | tee -a ~/n32.txt</code></div>
+<p class="see">Expected</p>
+<p>A policy with your user as the <code>Principal</code>, <code>sts:AssumeRole</code> as the action, and a <code>Condition</code> about MFA. Compare it with the server's trust policy in Part 2: there the principal is a <strong>service</strong>, and there's no MFA, because a server has no phone.</p>
+<h3>At work <span class="muted">· look only</span></h3>
+<p>If you have AWS console access at work: open EC2, pick a server you know, and look only. Does it have an IAM role (the Security tab)? Is IMDSv2 "Required" or "Optional" (the Details tab)? No AWS at work? Then ask one question about any app you release: where does it get its credentials, and who rotates them? Note the <strong>kinds</strong>, never names, ARNs, account numbers or addresses.</p>
+</section>
+
+<section id="build">
+<div class="sec-head">
+<p class="eyebrow">Build 13 · Interchange</p>
+<h2>A server that gets credentials with no key on disk</h2>
+</div>
+<p>The calendar for week 12 says: <strong>an EC2 box that gets credentials with no key on disk.</strong> It's the first Interchange role, and it carries the Build 12 boundary. The server reads one setting from Parameter Store, is refused everything else, and is deleted at the end.</p>
+<p><strong>Not run yet.</strong> The build needs your MFA, so the outputs below are what to expect, not a recording. If one differs, stop and paste it.</p>
+<p><strong>Cost:</strong> a <code>t3.micro</code>, its public address and its small disk come to about 2 US cents an hour in <code>us-east-1</code>. Do Steps 5 to 8 in one sitting, so the server doesn't stay on overnight.</p>
+<h3>Step 1 · the branch</h3>
+<div class="code"><code>cd ~/IdeaProjects/interchange
+git switch phase3-build12
+git switch -c phase3-build13</code></div>
+<h3>Step 2 · first, look: what exists already?</h3>
+<p>The first line shows the MFA prompt and keeps the account number in a variable. The rest only reads:</p>
+<div class="code"><code>ACCOUNT=$(aws sts get-caller-identity --profile admin --query Account --output text)
+{ echo "roles:";     aws iam list-roles --profile admin --query 'Roles[?contains(RoleName,`interchange`)].RoleName' --output text
+  echo "policies:";  aws iam list-policies --profile admin --scope Local --query 'Policies[].PolicyName' --output text
+  echo "profiles:";  aws iam list-instance-profiles --profile admin --query 'InstanceProfiles[].InstanceProfileName' --output text
+  echo "parameters:"; aws ssm describe-parameters --profile admin --query 'Parameters[].Name' --output text
+  echo "servers:";   aws ec2 describe-instances --profile admin --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text
+  echo "default VPC:"; aws ec2 describe-vpcs --profile admin --filters Name=is-default,Values=true --query 'Vpcs[].VpcId' --output text
+} 2&gt;&amp;1 | tee -a ~/b13.txt</code></div>
+<p class="see">Expected</p>
+<p>One role from the GitHub Actions lesson, <code>gha-interchange-whoami</code>, may still be there: leave it. There should be no <code>interchange-boundary</code> policy, because Build 12 only simulated it, and one default VPC. <strong>If any name below exists already, or there's no default VPC, stop here</strong> and we adapt the steps.</p>
+<h3>Step 3 · three files</h3>
+<p><strong>The boundary has to grow.</strong> We'll open a shell with Session Manager, which needs no SSH key and no open port. An agent on the server calls AWS and waits for you, using the server's role. The Build 12 boundary doesn't allow those calls, so even a correct role would fail. In <code>infra/aws/boundary-interchange.json</code>, change the line with <code>ssm:GetParameter</code> to these:</p>
+<div class="code"><code>                 "ssm:GetParameter", "ssm:GetParameters", "kms:Decrypt",
+                 "ssm:UpdateInstanceInformation",
+                 "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel",
+                 "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"],</code></div>
+<p><strong>Who may take on the role:</strong> <code>infra/aws/trust-ec2.json</code></p>
+<div class="code"><code>{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Service": "ec2.amazonaws.com" },
+    "Action": "sts:AssumeRole"
+  }]
+}</code></div>
+<p><strong>What the role may do:</strong> <code>infra/aws/policy-reference-ec2.json</code></p>
+<div class="code"><code>{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadInterchangeSettings",
+      "Effect": "Allow",
+      "Action": "ssm:GetParameter",
+      "Resource": "arn:aws:ssm:us-east-1:*:parameter/interchange/*"
+    },
+    {
+      "Sid": "SessionManager",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:UpdateInstanceInformation",
+        "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel"
+      ],
+      "Resource": "*"
+    }
+  ]
+}</code></div>
+<p>The <code>*</code> where the account number would go keeps that number out of Git. The role can still reach only its own account, because nobody else's account lets it in.</p>
+<h3>Step 4 · simulate before you create</h3>
+<div class="code"><code>{ aws iam simulate-custom-policy --profile admin \
+    --policy-input-list "$(cat infra/aws/policy-reference-ec2.json)" \
+    --permissions-boundary-policy-input-list "$(cat infra/aws/boundary-interchange.json)" \
+    --action-names ssm:GetParameter \
+    --resource-arns arn:aws:ssm:us-east-1:111122223333:parameter/interchange/greeting arn:aws:ssm:us-east-1:111122223333:parameter/other \
+    --query 'EvaluationResults[].ResourceSpecificResults[].[EvalResourceName,EvalResourceDecision]' --output text
+  aws iam simulate-custom-policy --profile admin \
+    --policy-input-list "$(cat infra/aws/policy-reference-ec2.json)" \
+    --permissions-boundary-policy-input-list "$(cat infra/aws/boundary-interchange.json)" \
+    --action-names ssmmessages:OpenDataChannel s3:ListAllMyBuckets iam:CreateRole \
+    --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text
+} 2&gt;&amp;1 | tee -a ~/b13.txt</code></div>
+<p class="see">Expected</p>
+<div class="code"><code>arn:aws:ssm:us-east-1:111122223333:parameter/interchange/greeting	allowed
+arn:aws:ssm:us-east-1:111122223333:parameter/other	implicitDeny
+ssmmessages:OpenDataChannel	allowed
+s3:ListAllMyBuckets	implicitDeny
+iam:CreateRole	explicitDeny</code></div>
+<p>Look at S3. The boundary allows <code>s3:*</code>, and it's still denied, because the role's own policy never grants it. That's lesson 3.1 again: <strong>a ceiling grants nothing</strong>.</p>
+<h3>Step 5 · create the role, the holder and one setting</h3>
+<div class="code"><code>{ aws iam create-policy --profile admin --policy-name interchange-boundary \
+    --policy-document file://infra/aws/boundary-interchange.json --query 'Policy.PolicyName' --output text
+  aws iam create-role --profile admin --role-name interchange-reference-ec2 \
+    --assume-role-policy-document file://infra/aws/trust-ec2.json \
+    --permissions-boundary "arn:aws:iam::$ACCOUNT:policy/interchange-boundary" --query 'Role.RoleName' --output text
+  aws iam put-role-policy --profile admin --role-name interchange-reference-ec2 \
+    --policy-name reference-ec2 --policy-document file://infra/aws/policy-reference-ec2.json
+  aws iam create-instance-profile --profile admin --instance-profile-name interchange-reference-ec2 \
+    --query 'InstanceProfile.InstanceProfileName' --output text
+  aws iam add-role-to-instance-profile --profile admin \
+    --instance-profile-name interchange-reference-ec2 --role-name interchange-reference-ec2
+  aws ssm put-parameter --profile admin --name /interchange/greeting --type String \
+    --value "hello from Parameter Store" --query 'Tier' --output text
+} 2&gt;&amp;1 | tee -a ~/b13.txt</code></div>
+<div class="tw"><table>
+<thead><tr><th>Command</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>create-policy</code></td><td>puts the boundary into AWS for the first time</td></tr>
+<tr><td><code>create-role</code></td><td>makes the role, with its trust policy and its ceiling</td></tr>
+<tr><td><code>put-role-policy</code></td><td>writes the permissions policy inside the role. Prints nothing</td></tr>
+<tr><td><code>create-instance-profile</code></td><td>makes the empty holder</td></tr>
+<tr><td><code>add-role-to-instance-profile</code></td><td>puts the role in the holder. Prints nothing</td></tr>
+<tr><td><code>put-parameter</code></td><td>stores one harmless setting to read later</td></tr>
+</tbody></table></div>
+<p class="see">Expected</p>
+<div class="code"><code>interchange-boundary
+interchange-reference-ec2
+interchange-reference-ec2
+Standard</code></div>
+<h3>Step 6 · launch the server</h3>
+<p>From here the server costs money, until Step 8.</p>
+<div class="code"><code>INSTANCE=$(aws ec2 run-instances --profile admin \
+  --image-id resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 \
+  --instance-type t3.micro \
+  --iam-instance-profile Name=interchange-reference-ec2 \
+  --metadata-options HttpTokens=required,HttpPutResponseHopLimit=1,HttpEndpoint=enabled \
+  --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=interchange-build13}]' \
+  --query 'Instances[0].InstanceId' --output text)
+{ echo "server: $INSTANCE"
+  aws ec2 wait instance-running --profile admin --instance-ids "$INSTANCE"
+  aws ssm describe-instance-information --profile admin --filters "Key=InstanceIds,Values=$INSTANCE" \
+    --query 'InstanceInformationList[].PingStatus' --output text
+} 2&gt;&amp;1 | tee -a ~/b13.txt</code></div>
+<div class="tw"><table>
+<thead><tr><th>Option</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>resolve:ssm:/aws/service/…</code></td><td>the newest Amazon Linux 2023 image, so no image ID to look up</td></tr>
+<tr><td><code>--iam-instance-profile</code></td><td>the <strong>holder</strong>, by name. This is the moment <code>iam:PassRole</code> is checked</td></tr>
+<tr><td><code>HttpTokens=required</code></td><td>IMDSv2 only</td></tr>
+<tr><td><code>HttpPutResponseHopLimit=1</code></td><td>the token stays on this server</td></tr>
+<tr><td>no <code>--key-name</code></td><td>no SSH key at all. The default security group lets nothing in from outside either</td></tr>
+</tbody></table></div>
+<p class="see">Expected</p>
+<p><code>server: i-…</code>, then <code>Online</code>. The agent needs a minute or two, so an empty line first is normal: repeat only the <code>describe-instance-information</code> command. If the launch says <code>Invalid IAM Instance Profile name</code>, the new profile isn't visible yet: wait 15 seconds and run it again.</p>
+<h3>Step 7 · on the server: find the credentials</h3>
+<p>In the AWS console, as <code>admin</code>, in <code>us-east-1</code>: <strong>EC2 → Instances → interchange-build13 → Connect → Session Manager → Connect</strong>. A shell opens in the browser. Then type, one block at a time:</p>
+<p><strong>1. No key on disk, but an identity:</strong></p>
+<div class="code"><code>bash
+ls ~/.aws
+aws configure list
+aws sts get-caller-identity --query Arn --output text --region us-east-1</code></div>
+<p class="see">Expected</p>
+<p><code>No such file or directory</code>. Then <code>TYPE</code> says <code>iam-role</code>, where your laptop said <code>shared-credentials-file</code>. Then <code>…:assumed-role/interchange-reference-ec2/i-…</code>: the session is named after the server.</p>
+<p><strong>2. IMDS without a token, then with one:</strong></p>
+<div class="code"><code>B=http://169.254.169.254/latest
+curl -s -o /dev/null -w '%{http_code}\n' $B/meta-data/
+TOKEN=$(curl -s -X PUT $B/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+curl -s -H "X-aws-ec2-metadata-token: $TOKEN" $B/meta-data/iam/security-credentials/; echo</code></div>
+<p class="see">Expected</p>
+<p><code>401</code>: this is all a simple SSRF would get. Then, with the token, the role's name: <code>interchange-reference-ec2</code>.</p>
+<p><strong>3. The temporary keys, without showing them:</strong></p>
+<div class="code"><code>curl -s -H "X-aws-ec2-metadata-token: $TOKEN" \
+  $B/meta-data/iam/security-credentials/interchange-reference-ec2 | grep -E 'Code|LastUpdated|Expiration'</code></div>
+<p>Keep the <code>grep</code>. Without it the live keys appear on the screen.</p>
+<p class="see">Expected</p>
+<p><code>Success</code> and two times, some hours apart: when the keys were made, and when they stop working.</p>
+<p><strong>4. What the role may do, and what it may not:</strong></p>
+<div class="code"><code>aws ssm get-parameter --name /interchange/greeting --query Parameter.Value --output text --region us-east-1
+aws s3 ls --region us-east-1</code></div>
+<p class="see">Expected</p>
+<p><code>hello from Parameter Store</code>. Then <code>AccessDenied</code> on <code>s3:ListAllMyBuckets</code>, for <code>assumed-role/interchange-reference-ec2/i-…</code>, because no identity-based policy allows it. The role works, and it's narrow.</p>
+<p>Type <code>exit</code> twice, and close the tab.</p>
+<h3>Step 8 · delete the server</h3>
+<div class="code"><code>{ aws ec2 terminate-instances --profile admin --instance-ids "$INSTANCE" \
+    --query 'TerminatingInstances[].CurrentState.Name' --output text
+  aws ec2 wait instance-terminated --profile admin --instance-ids "$INSTANCE"
+  aws ec2 describe-instances --profile admin --filters Name=tag:Name,Values=interchange-build13 \
+    --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text
+} 2&gt;&amp;1 | tee -a ~/b13.txt</code></div>
+<p>In a new terminal <code>$INSTANCE</code> is empty. The server's ID is in <code>~/b13.txt</code>: set it again with <code>INSTANCE=i-…</code>.</p>
+<p class="see">Expected</p>
+<p><code>shutting-down</code>, then <code>i-… terminated</code>. The disk goes with it. The role, the holder, the boundary and the setting cost nothing and stay for later builds.</p>
+<h3>Step 9 · commit</h3>
+<div class="code"><code>{ git add infra/aws
+  git commit -m "Build 13: a role for the EC2 box, with the boundary, and no key on disk" -- infra/aws
+  git push -u origin phase3-build13
+  git log --oneline -1
+} 2&gt;&amp;1 | tee -a ~/b13.txt</code></div>
+<p><strong>Done when:</strong> the server read the setting with no key on disk, IMDS answered <code>401</code> without a token, S3 was refused, the server is <code>terminated</code>, and the branch is pushed.</p>
+</section>
+
+<section id="check">
+<div class="sec-head">
+<p class="eyebrow">Check · only after the walkthrough</p>
+<h2>Five questions, and the interview</h2>
+</div>
+<p>Each question stands alone and is covered by the part named after it. Answer out loud, end with "because…", then open the answer.</p>
+<details><summary>An app on an EC2 server needs to read files from S3. A colleague wants to create an IAM user and put its access key in the app's config file on the server. You suggest an IAM role for the server instead. Give two reasons why the role is safer. (Part 1)</summary><div class="answer"><p><strong>Nothing is stored, and nothing lasts.</strong> A user's key sits on the disk, in backups and in images, and works until someone deletes it. A role's keys are temporary: AWS makes them, replaces them before they expire, and a stolen copy stops working by itself. Nobody has to rotate anything by hand.</p>
+</div></details>
+<details><summary>With the AWS CLI you create an IAM role with the right permissions policy and a trust policy for <code>ec2.amazonaws.com</code>. You then want to launch an EC2 server that uses it. What else must you create between the role and the server, and which permission does the person launching the server need so they can hand the role over? (Part 3)</summary><div class="answer"><p><strong>An instance profile, and <code>iam:PassRole</code>.</strong> The profile is a holder with one role in it; the server is launched with the profile. The console creates it silently, the CLI doesn't. <code>iam:PassRole</code> on that role stops someone who may only launch servers from giving a server a more powerful role and using it.</p>
+</div></details>
+<details><summary>A web app on an EC2 server has a feature that downloads any link a visitor gives it, with a plain GET request, and shows the result. The server has an IAM role, and its metadata service accepts IMDSv1. What can an attacker do, and why does setting <code>HttpTokens=required</code> stop this particular attack? (Parts 5, 6)</summary><div class="answer"><p><strong>They can steal the role's temporary keys, by SSRF.</strong> They give the app the link <code>http://169.254.169.254/latest/meta-data/iam/security-credentials/&lt;role&gt;</code>; the server fetches it and shows the keys. With <code>HttpTokens=required</code>, a token must first be requested with a PUT and then sent in a header. The attacker controls only the address of a GET, so IMDS answers 401. The app's bug still needs fixing, and the role should be narrow.</p>
+</div></details>
+<details><summary>An EC2 server has an instance profile whose role allows <code>s3:GetObject</code>. An app on it still gets <code>AccessDenied</code>, and the message names <code>user/old-deploy</code>, not the role. What's happening, which command confirms it, and what's the fix? (Parts 7, 8)</summary><div class="answer"><p><strong>An old user key on the server is found before the role.</strong> The SDK uses the first credentials it finds: environment variables, then <code>~/.aws</code>, and IMDS last. <code>aws sts get-caller-identity</code>, run as the app's own user, shows <code>user/old-deploy</code>. Remove that key from the environment or the file, then deactivate and delete it in IAM. The app then falls through to the role.</p>
+</div></details>
+<details><summary>An EC2 server has an IAM role, <code>HttpTokens=required</code> and <code>HttpPutResponseHopLimit=1</code>. The AWS CLI works in a shell on the server. The same command in a Docker container on the default bridge network says <code>Unable to locate credentials</code>. Is this an IAM permissions problem? Explain the cause and one fix. (Parts 6, 8)</summary><div class="answer"><p><strong>No: IAM was never asked, because there are no credentials.</strong> The container is one network step further away, and with hop limit 1 the token reply can't reach it. If the container really needs the server's role, set the hop limit to 2 with <code>aws ec2 modify-instance-metadata-options</code>. Remember that every container on that bridge can then use the role.</p>
+</div></details>
+
+<h3>The interview · 60 seconds, spoken</h3>
+<p>"How does an application on an EC2 server get AWS credentials without a key on disk, and how could those credentials be stolen?" Say it in three blocks, in this order:</p>
+<div class="tw"><table>
+<thead><tr><th>Block</th><th>What to say</th></tr></thead>
+<tbody>
+<tr><td>1 · role</td><td>The server is launched with an instance profile, which holds an IAM role. The role's trust policy lets EC2 take it on. Nothing is stored, because AWS creates temporary keys and replaces them before they expire.</td></tr>
+<tr><td>2 · address</td><td>The SDK collects the keys from the instance metadata service at 169.254.169.254. It looks there last, so an old key file would win. I check with <code>aws sts get-caller-identity</code>.</td></tr>
+<tr><td>3 · token</td><td>With IMDSv1, an SSRF bug can make the server fetch its own keys for an attacker, as in the Capital One breach. So I require IMDSv2, which needs a PUT and a token, and keep the role narrow, because IMDSv2 can't stop someone already on the server. Then one sentence about Build 13: no key on disk, 401 without a token, one setting allowed and S3 refused.</td></tr>
+</tbody></table></div>
+<p>The three words at the top of the page are the three blocks: <strong>role, address, token</strong>.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Interchange</p>
+<h2>Where this comes back</h2>
+</div>
+<p>Week 13 replaces the default VPC with one you build, and explains why this server could reach AWS while nothing could reach it. Week 14 adds S3 and KMS, and deliberate failure #3. In Phase 4 the role, the holder and the server become Terraform. In Phase 5, pods on EKS get their own roles through IRSA, so they don't share the server's. You've already met the same idea in GitHub Actions: OIDC gave the workflow a role with no stored key.</p>
+</section>
+
+<section>
+<div class="sec-head">
+<p class="eyebrow">Read more</p>
+<h2>From the official docs, and the books on your shelf</h2>
+</div>
+<div class="tw"><table>
+<thead><tr><th>Source</th><th>Section</th><th>With part</th></tr></thead>
+<tbody>
+<tr><td>Brikman Y., Terraform: Up and Running, 3e</td><td><strong>EC2 Instance running Jenkins as a CI server, with IAM roles</strong>: role, instance profile and IMDS in four pages</td><td>PDF 318–321, Parts 2–4: the main read</td></tr>
+<tr><td>AWS EC2 User Guide</td><td>IAM roles for Amazon EC2</td><td>Parts 1–4</td></tr>
+<tr><td>AWS EC2 User Guide</td><td>Use the Instance Metadata Service to access instance metadata</td><td>Parts 5, 6</td></tr>
+<tr><td>AWS IAM User Guide</td><td>Grant a user permissions to pass a role to an AWS service</td><td>Part 3</td></tr>
+<tr><td>Kapoor A., AWS DevOps Simplified (2023)</td><td>On avoiding IAM access keys, and instance profiles</td><td>PDF 272–273: Part 1</td></tr>
+</tbody></table></div>
+<p>Links:
+  <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html">IAM roles for EC2</a>,
+  <a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html">the metadata service and IMDSv2</a>,
+  <a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html">passing a role</a> and
+  <a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html">Session Manager</a>.</p>
+</section>
+
+<footer>
+<p>Written on 28 December 2026 with AWS CLI 2.35.21. Labs 1 and 3 were run that day on your laptop. Labs 2 and 4
+  and Build 13 need MFA and haven't been run yet; their outputs are marked "Expected". Account numbers replaced.</p>
+</footer>
+
+</div>
+<script src="../../assets/js/copy-code.js"></script>
+</body>
+</html>

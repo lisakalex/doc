@@ -272,6 +272,15 @@
 <span class="f">devops/p3-1-the-deny-nobody-wrote.html</span>
 </span>
 </a>
+<a class="lrow" href="devops/p3-2-the-box-with-no-key.html">
+<span class="no">3.2</span>
+<span class="body">
+<span class="t">The Box With No Key</span>
+<span class="d">Where credentials come from, as a guided walkthrough: users against roles, trust and permissions policies, instance profiles and iam:PassRole, what IMDS hands out, SSRF, IMDSv2 tokens and the hop limit, and which credentials win. Build 13: an EC2 server that reads one setting with no key on disk.</span>
+<span class="k">Role, address, token: AWS makes the keys, IMDS hands them out, and IMDSv2 stops most tricks that steal them.</span>
+<span class="f">devops/p3-2-the-box-with-no-key.html</span>
+</span>
+</a>
 </div>
 <div class="call">
 <h3>Next</h3>
@@ -574,7 +583,7 @@
 </div>
 <div class="pphase"><p class="ph"><span class="pn">P3</span> AWS, mechanism first <span class="muted">· wks 11–14 · 21 Dec – 17 Jan · 36 h · Christmas falls here</span></p>
 <a class="prow plan" href="devops/p3-1-the-deny-nobody-wrote.html"><span class="no">3.1</span><span class="pt">IAM: how a request is evaluated<span class="pd">Principals, explicit deny beating every allow, SCPs and permissions boundaries</span></span><span class="st">next</span></a>
-<div class="prow plan"><span class="no">3.2</span><span class="pt">Roles, instance profiles and IMDS<span class="pd">Where credentials actually come from, IMDSv2, and why SSRF matters</span></span><span class="st">planned</span></div>
+<a class="prow plan" href="devops/p3-2-the-box-with-no-key.html"><span class="no">3.2</span><span class="pt">Roles, instance profiles and IMDS<span class="pd">Where credentials actually come from, IMDSv2, and why SSRF matters</span></span><span class="st">next</span></a>
 <div class="prow plan"><span class="no">3.3</span><span class="pt">VPC<span class="pd">Route tables make a subnet public, IGW against NAT, gateway endpoints, security groups</span></span><span class="st">planned</span></div>
 <div class="prow plan"><span class="no">3.4</span><span class="pt">S3, KMS and envelope encryption<span class="pd">The storage mechanics under the Parameter Store you already use</span></span><span class="st">planned</span></div>
 <div class="prow plan"><span class="no">3.5</span><span class="pt">Cost as an engineering concern<span class="pd">NAT per gigabyte, data transfer, the invoice that surprises people</span></span><span class="st">planned</span></div>
