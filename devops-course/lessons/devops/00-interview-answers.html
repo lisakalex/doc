@@ -13,7 +13,7 @@
 <div class="wrap">
 
 <header class="masthead">
-<p class="eyebrow">Interview answers · one per lesson · updated 24 Nov 2026</p>
+<p class="eyebrow">Interview answers · one per lesson · updated 29 Dec 2026</p>
 <h1>Sixty seconds</h1>
 <p class="lede">Every lesson ends with one interview question, answered out loud in about a minute.
   This page keeps them all in one place: the question, the card to remember, and a model answer
@@ -21,7 +21,8 @@
 <nav class="jump" aria-label="Lessons">
   <a href="#l0-1">0.1</a><a href="#l0-2">0.2</a><a href="#l0-3">0.3</a><a href="#l0-4">0.4</a><a href="#l0-5">0.5</a>
   <a href="#l1-1">1.1</a><a href="#l1-2">1.2</a><a href="#l1-3">1.3</a>
-  <a class="done" href="#l1-4">1.4</a><a class="done" href="#l1-5">1.5</a><a class="done" href="#l2-1">2.1</a><a class="done" href="#l2-2">2.2</a><a href="#l2-3">2.3</a><a href="#l2-4">2.4</a><a href="#l2-5">2.5</a>
+  <a class="done" href="#l1-4">1.4</a><a class="done" href="#l1-5">1.5</a><a class="done" href="#l2-1">2.1</a><a class="done" href="#l2-2">2.2</a><a href="#l2-3">2.3</a><a class="done" href="#l2-4">2.4</a><a class="done" href="#l2-5">2.5</a><a class="done" href="#l2-6">2.6</a>
+  <a class="done" href="#l3-1">3.1</a>
 </nav>
 </header>
 
@@ -302,7 +303,7 @@
 <article class="ia" id="l2-4">
 <div class="ia-head"><span class="no">2.4</span>
   <h3><a href="https://lisakalex.github.io/doc/devops-course/lessons/devops/p2-4-the-database-that-came-back-empty.html">The Database That Came Back Empty</a></h3>
-  <span class="chip">not yet · Mon 14 Dec</span></div>
+  <span class="chip ok">done · ¾, 22 Dec</span></div>
 <p class="prompt">"After a redeploy, the database container came back empty. What happened, and what do you do?"</p>
 <div class="tw"><table class="cardtab"><thead><tr><th>Point</th><th>Because</th><th>Tool / proof</th></tr></thead><tbody>
 <tr><td>Where data lives</td><td>A container's own files die with <code>docker rm</code>; only a mount outlives it</td><td><code>docker inspect</code>, Mounts</td></tr>
@@ -324,7 +325,7 @@
 <article class="ia" id="l2-5">
 <div class="ia-head"><span class="no">2.5</span>
   <h3><a href="https://lisakalex.github.io/doc/devops-course/lessons/devops/p2-5-the-tag-that-moved.html">The Tag That Moved</a></h3>
-  <span class="chip">not yet · Fri 18 Dec</span></div>
+  <span class="chip ok">done · ½ cold, 28 Dec</span></div>
 <p class="prompt">"Two servers run the same image tag and behave differently. What happened, and how do you stop it happening again?"</p>
 <div class="tw"><table class="cardtab"><thead><tr><th>Point</th><th>Because</th><th>Tool / proof</th></tr></thead><tbody>
 <tr><td>Tag against digest</td><td>A tag is a pointer anyone with push rights can move; the digest is the hash of the manifest, so it names one set of bytes</td><td><code>docker image inspect</code>, RepoDigests</td></tr>
@@ -339,6 +340,49 @@
 </div></details>
 <ul class="short">
 <li><b>Tag or digest, in one line?</b> (2.5) A tag is a name anyone can move to a new image; a digest is the hash of the image's manifest, so it can't change: deploy and promote by digest.</li>
+</ul>
+</article>
+
+<!-- ============ 2.6 ============ -->
+<article class="ia" id="l2-6">
+<div class="ia-head"><span class="no">2.6</span>
+  <h3><a href="https://lisakalex.github.io/doc/devops-course/lessons/devops/p2-6-started-is-not-ready.html">Started Is Not Ready</a></h3>
+  <span class="chip ok">done · ½, 28 Dec</span></div>
+<p class="prompt">"Your app sometimes fails when the whole stack starts, but works when you restart it. What's happening, and how do you fix it?"</p>
+<div class="tw"><table class="cardtab"><thead><tr><th>Point</th><th>Because</th><th>Tool / proof</th></tr></thead><tbody>
+<tr><td>A race</td><td>Plain <code>depends_on</code> waits only until the container has started; a database needs some seconds before it accepts connections</td><td><code>depends_on</code></td></tr>
+<tr><td>The proof</td><td>"Connection refused": the name resolved, so it isn't DNS, but nothing was listening yet</td><td><code>docker compose ps -a</code>, <code>docker compose logs</code></td></tr>
+<tr><td>The fix</td><td>A health check says when the database is ready, and the app waits for it</td><td><code>condition: service_healthy</code>, <code>pg_isready</code></td></tr>
+<tr><td>A retry too</td><td>The database can also restart later, when <code>depends_on</code> no longer helps</td><td>a connection retry in the app</td></tr>
+</tbody></table></div>
+<details><summary>Model answer · try it cold first</summary><div class="answer">
+<p>"It's a race. The app starts before the database is ready, because Compose's plain depends_on waits only until the container has started, not until it accepts connections. To prove it, I read the app's log: connection refused means the name resolved, so it isn't DNS, but nothing was listening yet. And docker compose ps -a shows the app exited while the database is up. To fix it, I give the database a health check, make the app wait for service_healthy, and add a retry in the app, because the database can also restart later. In my project the whole stack is one Compose file, and the service waits for a healthy database."</p>
+<p>The last sentence is Build 11.</p>
+</div></details>
+<ul class="short">
+<li><b>Started or ready?</b> (2.6) Started means the process is running; ready means it accepts connections. Only a health check knows the difference.</li>
+</ul>
+</article>
+
+<!-- ============ 3.1 ============ -->
+<article class="ia" id="l3-1">
+<div class="ia-head"><span class="no">3.1</span>
+  <h3><a href="https://lisakalex.github.io/doc/devops-course/lessons/devops/p3-1-the-deny-nobody-wrote.html">The Deny Nobody Wrote</a></h3>
+  <span class="chip ok">done · ¾, 29 Dec</span></div>
+<p class="prompt">"A developer's role has AdministratorAccess, and they still get AccessDenied. How do you find out why?"</p>
+<div class="tw"><table class="cardtab"><thead><tr><th>Point</th><th>Because</th><th>Tool / proof</th></tr></thead><tbody>
+<tr><td>Ceiling</td><td>AdministratorAccess is only a grant. SCPs, a boundary and a session policy must also allow, and a deny anywhere wins</td><td>grants against guardrails</td></tr>
+<tr><td>Error</td><td>Its ending often names the policy type that said no</td><td>"explicit deny in a service control policy"; "no permissions boundary allows"</td></tr>
+<tr><td>If the error isn't enough</td><td>CloudTrail shows the exact failed call, sometimes a hidden one such as <code>kms:Decrypt</code>; then confirm before changing anything</td><td>CloudTrail, the policy simulator</td></tr>
+<tr><td>Owner</td><td>Fix the policy that said no; an SCP belongs to another team</td><td>ask the SCP's owners</td></tr>
+<tr><td>Prevent</td><td>A boundary kept as code and tested before use</td><td>the policy simulator</td></tr>
+</tbody></table></div>
+<details><summary>Model answer · try it cold first</summary><div class="answer">
+<p>"AdministratorAccess is only a grant. Every guardrail that applies, such as an SCP, a permissions boundary or a session policy, must also allow the request, and an explicit deny anywhere wins. So I start with the end of the error, because it often names the type of policy that said no. If it doesn't, CloudTrail shows the exact call that failed, and the policy simulator helps me confirm the cause before I change anything. Then I fix that one policy, or if it's an SCP, I ask the team that owns it. To prevent it, I keep the boundary as code and test it first: in my project I wrote one for the project's roles and checked it with the simulator."</p>
+<p>The last sentence is Build 12. Three words to remember: ceiling, error, owner.</p>
+</div></details>
+<ul class="short">
+<li><b>Does a permissions boundary give any access?</b> (3.1) No. It only limits: a policy must grant the action, and the boundary must allow it too.</li>
 </ul>
 </article>
 
